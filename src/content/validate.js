@@ -885,6 +885,9 @@ function checkRobot(c, r) {
     }
     const real = list(iw?.segs).map(seg => PHONEMES[seg?.[1]]?.ipa ?? '').join('');
     if (iw && wrong.replace(/ˈ/g, '') === real) r.error(`${label}: wrong is the word's real reading`);
+    if (rec.respell !== undefined && (typeof rec.respell !== 'string' || !/^[a-z]+$/.test(rec.respell) || rec.respell === rec.w)) {
+      r.error(`${label}: respell must be the wrong reading in lowercase letters, not the word itself`);
+    }
   });
 }
 

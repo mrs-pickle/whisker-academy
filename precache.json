@@ -1,5 +1,5 @@
 {
-  "version": "44d6588286527838ca70e7cdd18613bd5fd10d6bba3f816520f58a084228e6db",
+  "version": "7326cc4eb2adcaec346efdc574514e2abf05e751ea56a359dd7a5aaa06910a1d",
   "files": [
     "assets/art/bg/academy.webp",
     "assets/art/bg/belfry.webp",
@@ -6743,7 +6743,7 @@
   "packs": [
     {
       "id": "core",
-      "hash": "4f65e798026667c2c9a8d109cd593856f55e61042bec5ce29b76f8935a437c98",
+      "hash": "a890f78661d29d2f5bb5871c6d158154b40fa1ac1cb3462d454887b15d500b7c",
       "files": [
         "assets/art/bg/belfry.webp",
         "assets/art/bg/chapel.webp",
