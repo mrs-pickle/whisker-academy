@@ -15,7 +15,8 @@ export function isPassRecord(value) {
     && Number.isFinite(value.day)
     && Number.isInteger(value.times) && value.times >= 1
     && isDayOrNull(value.back) && isDayOrNull(value.closed)
-    && (value.how === null || HOWS.includes(value.how));
+    && (value.how === null || HOWS.includes(value.how))
+    && (value.untilRight === undefined || value.untilRight === true);
 }
 
 const keyOf = ({ id, mode }) => `${id}#${mode}`;
@@ -64,9 +65,33 @@ export function markedBack(profile, items, day) {
 
 export const withBackResult = (profile, id, mode, how) => changed(profile, id, mode, (r) => (r.how === how ? r : { ...r, how }));
 
-export const waitingPasses = (profile, day) => passesOf(profile).filter((r) => r.closed === null && r.day < day).sort((a, b) => a.day - b.day);
+export const waitingPasses = (profile, day) => passesOf(profile).filter((r) => r.closed === null && (r.day < day || r.untilRight === true)).sort((a, b) => a.day - b.day);
 
-export const closedPass = (profile, id, mode, day, how) => changed(profile, id, mode, (r) => (r.closed === null && r.day < day ? { ...r, closed: day, how } : r));
+export const closedPass = (profile, id, mode, day, how, selfRight = false) => changed(profile, id, mode, (r) => {
+  if (r.closed !== null) return r;
+  if (r.untilRight === true) return how === 'right' || (how === 'self' && selfRight) ? { ...r, closed: day, how } : (r.how === how ? r : { ...r, how });
+  return r.day < day ? { ...r, closed: day, how } : r;
+});
+
+export function withMissesCarried(profile, keys, day, passed = []) {
+  const wasPassed = new Set(passed);
+  const before = passesOf(profile);
+  let list = before;
+  for (const key of new Set(keys)) {
+    const at = typeof key === 'string' ? key.lastIndexOf('#') : -1;
+    if (at <= 0 || at === key.length - 1) continue;
+    const id = key.slice(0, at);
+    const mode = key.slice(at + 1);
+    const old = list.find((r) => r.id === id && r.mode === mode);
+    if (old && old.closed === null) {
+      if (old.untilRight !== true) list = list.map((r) => (r === old ? { ...r, untilRight: true } : r));
+      continue;
+    }
+    const carried = { id, mode, day, times: old ? old.times : 1, back: day, how: wasPassed.has(key) ? 'passed' : 'missed', closed: null, untilRight: true };
+    list = [...list.filter((r) => r !== old), carried];
+  }
+  return list === before ? profile : { ...profile, passes: trimmed(list) };
+}
 
 export const reopenedPass = (profile, id, mode, day) => changed(profile, id, mode, (r) => (r.closed === day ? { ...r, closed: null } : r));
 
@@ -75,6 +100,8 @@ export function howOf(answer, options) {
   if (answer.helped) return 'helped';
   return answer.correct ? 'right' : 'missed';
 }
+
+export const selfRightOf = (answer, options) => options?.scored === false && answer.correct === true && !answer.helped;
 
 export function ownerOf({ id, mode }) {
   if (id.startsWith('pa:')) return 'warmup';

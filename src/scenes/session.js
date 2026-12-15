@@ -5,7 +5,8 @@ import { buildSession, isPencilDay, openToHer } from '../engine/session-builder.
 import { createMonitor } from '../engine/frustration.js';
 import { applyResult, newItemState } from '../engine/itemstate.js';
 import { dayOptions } from '../engine/page-recipe.js';
-import { closedPass, howOf, markedBack, passesToReturn, reopenedPass, reviewRounds, withBackResult, withPass } from '../engine/passes.js';
+import { withMoveUp } from '../engine/auto-advance.js';
+import { closedPass, howOf, markedBack, passesToReturn, reopenedPass, reviewRounds, selfRightOf, withBackResult, withMissesCarried, withPass } from '../engine/passes.js';
 import { withSlip } from '../engine/slips.js';
 import { nextSpellTier } from '../engine/spell-tier.js';
 import { writeItBudget } from '../activities/write-it.js';
@@ -33,6 +34,8 @@ const wholeCount = (n) => (Number.isInteger(n) && (n) >= 0 ? (n) : 0);
 
 export function createRecorder(states, day, from = {}) {
   const applied = new Set(Array.isArray(from.applied) ? from.applied : []);
+  const missed = new Set(strings(from.missed));
+  const passed = new Set(strings(from.passed));
   let answered = wholeCount(from.answered);
   let right = Math.min(wholeCount(from.right), answered);
   const history = [];
@@ -40,8 +43,12 @@ export function createRecorder(states, day, from = {}) {
     record(id, mode, { correct, helped, ms }, { monitor = true, scored = true } = {}) {
       if (!scored) return;
       const key = `${id}#${mode}`;
-      const entry = { id, mode, key, applied: false, changed: false, had: states.has(key), before: states.get(key), counted: monitor, right: monitor && correct && !helped };
+      const entry = { id, mode, key, applied: false, changed: false, had: states.has(key), before: states.get(key), counted: monitor, right: monitor && correct && !helped, missed: false };
       history.push(entry);
+      if (monitor && !entry.right && !missed.has(key)) {
+        missed.add(key);
+        entry.missed = true;
+      }
       if (!applied.has(key)) {
         applied.add(key);
         entry.applied = true;
@@ -57,11 +64,19 @@ export function createRecorder(states, day, from = {}) {
     },
     accuracy: () => (answered === 0 ? 0 : right / answered),
     count: () => answered,
-    snapshot: () => ({ applied: [...applied], answered, right }),
+    snapshot: () => ({ applied: [...applied], answered, right, passed: [...passed] }),
+    missed: () => [...missed],
+    passed: () => [...passed],
+    noteMissed(id, mode) {
+      const key = `${id}#${mode}`;
+      if (!missed.has(key)) passed.add(key);
+      missed.add(key);
+    },
     undoLast() {
       const last = history.pop();
       if (!last) return null;
       if (last.applied) applied.delete(last.key);
+      if (last.missed) missed.delete(last.key);
       if (last.changed) {
         if (last.had) states.set(last.key, (last.before));
         else states.delete(last.key);
@@ -154,7 +169,7 @@ export { isExtraPractice };
 export function startToday(plan, day, profile, settings) {
   return {
     day, taughtUpTo: settings.taughtUpTo, sShContrast: settings.sShContrast, plan,
-    done: 0, answered: 0, right: 0, ms: 0, applied: [],
+    done: 0, answered: 0, right: 0, ms: 0, applied: [], missed: [], passed: [],
     before: { tricks: strings(profile.unlocked?.tricks), charms: strings(profile.unlocked?.charms), sparkles: strings(profile.unlocked?.sparkles) },
     colorin: null, scene: null, sceneGift: null, recorded: false, copilot: null, peak: 0, answersIn: null,
   };
@@ -208,6 +223,8 @@ export function resumeToday(stored, day, settings) {
     answered, right: Math.min(wholeCount(stored.right), answered),
     ms: Number.isFinite(stored.ms) && stored.ms > 0 ? stored.ms : 0,
     applied: strings(stored.applied),
+    missed: strings(stored.missed),
+    passed: strings(stored.passed),
     before: { tricks: strings(stored.before?.tricks), charms: strings(stored.before?.charms), sparkles: strings(stored.before?.sparkles) },
     colorin: typeof stored.colorin === 'string' && stored.colorin !== '' ? stored.colorin : null,
     scene: typeof stored.scene === 'string' && stored.scene !== '' ? stored.scene : null,
@@ -246,8 +263,8 @@ const sessionRecord = (today, copilot, complete) => ({
   complete,
 });
 
-export function afterRound(profile, today, { ms, answered, right, applied, copilot }) {
-  const next = { ...today, done: today.done + 1, answered, right, ms, applied: [...applied], recorded: true };
+export function afterRound(profile, today, { ms, answered, right, applied, copilot, missed, passed }) {
+  const next = { ...today, done: today.done + 1, answered, right, ms, applied: [...applied], ...(Array.isArray(missed) ? { missed: [...missed] } : {}), ...(Array.isArray(passed) ? { passed: [...passed] } : {}), recorded: true };
   return { today: next, profile: recordSession(profile, sessionRecord(next, copilot, false), today.recorded) };
 }
 
@@ -354,7 +371,7 @@ export async function finishCutOffDay(ctx) {
   const copilot = cut.copilot ?? ctx.settings.copilot !== false;
   let { profile } = ctx;
   let today = cut;
-  let score = { ms: cut.ms, answered: cut.answered, right: cut.right, applied: cut.applied, copilot };
+  let score = { ms: cut.ms, answered: cut.answered, right: cut.right, applied: cut.applied, copilot, missed: cut.missed, passed: cut.passed };
   if (cut.done < sessionRounds(cut.plan).length) {
     const { answered, right, story } = (cut.answersIn);
     score = { ...score, answered, right };
@@ -367,7 +384,9 @@ export async function finishCutOffDay(ctx) {
   const library = isExtraPractice(profile, today.day) ? null : await libraryForTheDay(ctx);
   const parts = library ? await partsForTheDay(ctx) : null;
   const end = finishSession(profile, today, score, { states: ctx.states, content: ctx.content, rng: ctx.rng, pages: library, parts });
-  ctx.profile = end.profile;
+  const up = withMoveUp(end.profile, ctx.settings, score, ctx.content, ctx.states, today.day);
+  ctx.profile = up.profile;
+  ctx.settings = up.settings;
   if (end.pages) ctx.pages = end.pages;
   ctx.today = null;
   await ctx.save();
@@ -535,11 +554,11 @@ export function mount(el, ctx) {
     doc.addEventListener('keydown', onInput, true);
     const recorder = createRecorder(ctx.states, day, today);
     const hooks = createSessionHooks(recorder, createMonitor());
-    const score = () => ({ ms: earlierMs + clock.ms(), ...recorder.snapshot(), copilot });
+    const score = () => ({ ms: earlierMs + clock.ms(), ...recorder.snapshot(), copilot, missed: recorder.missed() });
     const catchUp = () => {
       if (finished) return;
-      const { ms, applied } = score();
-      ctx.today = { ...today, ms, applied };
+      const { ms, applied, missed, passed } = score();
+      ctx.today = { ...today, ms, applied, missed, passed };
     };
     saveNow = () => {
       if (finished) return Promise.resolve();
@@ -551,7 +570,7 @@ export function mount(el, ctx) {
     stopCatchUp = ctx.onLeave?.(catchUp) ?? null;
     const record = (id, mode, answer, options) => {
       hooks.record(id, mode, answer, options);
-      ctx.profile = closedPass(ctx.profile, id, mode, day, howOf(answer, options));
+      ctx.profile = closedPass(ctx.profile, id, mode, day, howOf(answer, options), selfRightOf(answer, options));
       throttle.poke();
     };
     const undo = () => {
@@ -562,6 +581,7 @@ export function mount(el, ctx) {
     };
     const pass = (id, mode) => {
       ctx.profile = withPass(ctx.profile, id, mode, day);
+      recorder.noteMissed(id, mode);
       throttle.poke();
     };
     const slip = (s) => {
@@ -641,8 +661,12 @@ export function mount(el, ctx) {
       await save();
       const library = extra ? null : await libraryForTheDay(ctx);
       const parts = library ? await partsForTheDay(ctx) : null;
-      const end = finishSession(ctx.profile, today, score(), { states: ctx.states, content: ctx.content, rng: ctx.rng, pages: library, parts });
-      ctx.profile = end.profile;
+      const s = score();
+      const end = finishSession(ctx.profile, today, s, { states: ctx.states, content: ctx.content, rng: ctx.rng, pages: library, parts });
+      const up = withMoveUp(end.profile, ctx.settings, s, ctx.content, ctx.states, day);
+      ctx.profile = up.profile;
+      ctx.settings = up.settings;
+      moved = up.move !== null;
       if (end.pages) ctx.pages = end.pages;
       ctx.today = null;
       finished = true;
@@ -650,6 +674,7 @@ export function mount(el, ctx) {
       await save();
       return end;
     };
+    let moved = false;
     const ending = endDay();
     const ended = ending.then(() => {}, () => {}).then(() => { if (ctx.dayEnding === ended) ctx.dayEnding = null; });
     ctx.dayEnding = ended;
@@ -667,7 +692,8 @@ export function mount(el, ctx) {
       const backHooks = {
         record(id, mode, answer, options) {
           hooks.record(id, mode, answer, options);
-          ctx.profile = withBackResult(ctx.profile, id, mode, howOf(answer, options));
+          const how = howOf(answer, options);
+          ctx.profile = closedPass(withBackResult(ctx.profile, id, mode, how), id, mode, day, how, selfRightOf(answer, options));
           save();
         },
         undo() {
@@ -677,6 +703,7 @@ export function mount(el, ctx) {
         },
         pass(id, mode) {
           ctx.profile = withPass(ctx.profile, id, mode, day);
+          if (moved) ctx.profile = withMissesCarried(ctx.profile, [`${id}#${mode}`], day, [`${id}#${mode}`]);
           save();
         },
         slip(s) {

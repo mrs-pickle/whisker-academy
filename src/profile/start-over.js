@@ -33,6 +33,7 @@ export const PROFILE_FATES = Object.freeze({
   assessFrom: 'reset',
   placements: 'reset',
   pointerLog: 'keep',
+  moves: 'keep',
   slips: 'reset',
 });
 

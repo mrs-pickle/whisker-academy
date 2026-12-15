@@ -1,4 +1,5 @@
 import { h } from '../../core/dom.js';
+import { atMoveUpCap } from '../../engine/auto-advance.js';
 import { checkReady, formsLeft } from '../../engine/check-form.js';
 import { checkColumns, practiceLine, practiceVsNew } from '../../engine/check-table.js';
 import { familyLine, letterFamilies } from '../../engine/letters.js';
@@ -40,6 +41,9 @@ export function progressReport(states, profile) {
 export const weekLabel = (day) => new Date(day * MS_PER_DAY).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 export const shortDate = (day) => new Date(day * MS_PER_DAY).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+export const moveLines = (profile) => (Array.isArray(profile?.moves) ? [...profile.moves] : []).reverse()
+  .map((m) => `Moved up to lesson ${m.to} on ${weekLabel(m.day)} (${Math.round(m.score * 100)}%)`);
 
 const TIER_NOTES = Object.freeze({
   1: 'short words, like cat or mop',
@@ -166,6 +170,14 @@ export function mount(el, ctx, params = {}) {
       ctx.router.go('assessment').catch(( err) => console.error('The Assessment could not open', err));
     } }, hx('Find her lesson again: the Assessment')));
 
+  const moved = moveLines(ctx.profile);
+  const capped = ctx.settings ? atMoveUpCap(ctx.settings, ctx.content ?? {}) : null;
+  const movesSection = moved.length === 0 && capped === null ? [] : [
+    h('h2', { class: 'gu-subtitle' }, 'Moving up'),
+    moved.length === 0 ? null : h('ul', { class: 'gu-list gu-moves' }, moved.map((line) => h('li', {}, line))),
+    capped === null ? null : h('p', { class: 'gu-hint gu-moves-cap' }, hx(`Lesson ${capped} is the last lesson the game has words for, and she is there${ctx.settings.taughtUpTo > capped ? ` (set to lesson ${ctx.settings.taughtUpTo})` : ''}. The game will not move her further.`)),
+  ];
+
   const stat = (label, value) => h('div', { class: 'gu-stat' }, h('span', { class: 'gu-stat-value' }, String(value)), h('span', { class: 'gu-stat-label' }, label));
 
   body.append(...[
@@ -173,6 +185,7 @@ export function mount(el, ctx, params = {}) {
     checkLine,
     assessLine,
     h('p', { class: 'gu-note' }, hx("What to watch here is steady practice, more words and sounds mastered, and her baseline compared with later checks.")),
+    ...movesSection,
 
     h('h2', { class: 'gu-subtitle' }, 'Practice'),
     r.weeks.length === 0 ? h('p', { class: 'gu-empty' }, 'No sessions yet.') : h('table', { class: 'gu-table' },

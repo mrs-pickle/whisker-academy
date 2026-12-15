@@ -1,6 +1,7 @@
 import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
 import { CHOOSABLE_LESSONS, LAST_LESSON } from '../../curriculum/lessons.js';
+import { lastTeachableLesson } from '../../engine/auto-advance.js';
 import { HEROES, heroOf, heroWords, withHero } from '../../profile/hero.js';
 import { newProfile } from '../../profile/profile.js';
 import { clampTaughtUpTo, normalizeSettings } from '../../profile/settings.js';
@@ -46,7 +47,7 @@ const PRINCE_LOOK_CHOICES = Object.freeze({
 
 export const lookChoices = (hero) => (hero === 'prince' ? PRINCE_LOOK_CHOICES : LOOK_CHOICES);
 
-export const lastContentLesson = (content) => Math.max(0, ...(content.words ?? []).map((w) => w.lesson).filter(Number.isFinite));
+export const lastContentLesson = lastTeachableLesson;
 
 export function contentNote(taughtUpTo, content) {
   const last = lastContentLesson(content);

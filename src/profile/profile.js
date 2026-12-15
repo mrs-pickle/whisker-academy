@@ -10,6 +10,12 @@ import { clampTaughtUpTo } from './settings.js';
 
 
 
+
+export const MOVES_KEPT = 200;
+
+export const isMoveRecord = (m) => isPlainObject(m) && isNumber(m.day) && isNumber(m.from) && isNumber(m.to)
+  && isNumber(m.score) && m.score >= 0 && m.score <= 1 && Number.isInteger(m.answered) && m.answered >= 0 && isStrings(m.learning);
+
 export const POINTER_KEPT = 200;
 
 export function withPointerLog(profile, lesson, day) {
@@ -17,7 +23,8 @@ export function withPointerLog(profile, lesson, day) {
   const log = Array.isArray(profile.pointerLog) ? profile.pointerLog : [];
   const last = log.at(-1);
   if (last && last.lesson === lesson) return profile;
-  const kept = last && last.day === day ? log.slice(0, -1) : log;
+  const gameMove = last && Array.isArray(profile.moves) && profile.moves.some((m) => m?.day === last.day && m.to === last.lesson);
+  const kept = last && last.day === day && !gameMove ? log.slice(0, -1) : log;
   const next = kept.at(-1)?.lesson === lesson ? kept : [...kept, { day, lesson }];
   return { ...profile, pointerLog: next.slice(-POINTER_KEPT) };
 }
@@ -204,6 +211,7 @@ const PROFILE_FIELDS = Object.freeze({
   assessFrom: isNumber,
   placements: ( v) => Array.isArray(v) && v.every(isPlacement),
   pointerLog: ( v) => Array.isArray(v) && v.every(isPointerEntry),
+  moves: ( v) => Array.isArray(v) && v.every(isMoveRecord),
   slips: ( v) => Array.isArray(v) && v.every(isSlip),
 });
 
@@ -303,6 +311,9 @@ export function normalizeProfile(stored, startLesson) {
   const pointerLog = Array.isArray(stored.pointerLog) ? stored.pointerLog.filter(isPointerEntry).map((p) => ({ day: p.day, lesson: p.lesson })) : [];
   if (pointerLog.length > 0) profile.pointerLog = pointerLog;
   else delete profile.pointerLog;
+  const moves = Array.isArray(stored.moves) ? stored.moves.filter(isMoveRecord).slice(-MOVES_KEPT) : [];
+  if (moves.length > 0) profile.moves = moves;
+  else delete profile.moves;
   const slips = normalizeSlips(stored.slips);
   if (slips.length > 0) profile.slips = slips;
   else delete profile.slips;

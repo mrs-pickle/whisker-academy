@@ -86,6 +86,7 @@ export function wordsPerMinute(lines, ms) {
 
 
 const voice = (ids) => (ids ?? []).map(id => `v.${id}`);
+export const GOOD_JOB = 'v.selfcheck.goodjob';
 const sentenceClip = (s) => `s.${s.id}`;
 const storyLine = (s) => h('p', { class: 'story-line' }, s.text);
 
@@ -95,6 +96,7 @@ async function readLines(view, stage, page, scene, hooks, { copilot, once, toget
   const shown = [];
   const undoable = copilot && typeof hooks.undo === 'function';
   let back = false;
+  let directed = false;
   for (let i = 0; ; i++) {
     if (!view.live()) return { done: false, together };
     if (i >= scene.sentences.length) {
@@ -117,7 +119,8 @@ async function readLines(view, stage, page, scene, hooks, { copilot, once, toget
     } else {
       await view.prompt(['v.story.read'], { play: once('v.story.read') });
       const tips = (view.ctx?.settings?.taughtUpTo ?? 0) >= SH_FROM ? SH_TIPS : [];
-      const judged = await judgeAloud(view, { copilot, kind: 'read', model: [sentenceClip(s)], target: line, canUndo: back, tips });
+      const judged = await judgeAloud(view, { copilot, kind: 'read', model: [sentenceClip(s)], target: line, canUndo: back, tips, directions: !directed });
+      directed = true;
       if ('undo' in judged) {
         hooks.undo?.();
         line.remove();
@@ -134,6 +137,10 @@ async function readLines(view, stage, page, scene, hooks, { copilot, once, toget
         answer = judged;
         hooks.record(`s:${s.id}`, 'read', answer, copilot ? undefined : { scored: false });
         back = undoable;
+        if (!copilot) {
+          view.sayNext([GOOD_JOB]);
+          view.play([]);
+        }
       }
     }
     line.classList.remove('current');
@@ -295,11 +302,13 @@ async function rereadScene(view, stage, page, pick, hooks, { copilot, last, prog
     if (!view.live()) return;
     lines[i].classList.add('current');
     await view.prompt([sentenceClip(s)]);
-    const echoed = await judgeAloud(view, { copilot, kind: 'said', model: [sentenceClip(s)], target: lines[i] });
+    const echoed = await judgeAloud(view, { copilot, kind: 'said', model: [sentenceClip(s)], target: lines[i], directions: i === 0 });
     const passed = 'pass' in echoed;
     if (passed) {
       hooks.pass?.(`s:${s.id}`, 'read');
       await view.prompt([sentenceClip(s)]);
+    } else if (!copilot && !echoed.helped) {
+      await view.play([GOOD_JOB]);
     }
     lines[i].classList.remove('current');
     progress(i + 1);

@@ -108,6 +108,7 @@ export function tutorReport({ profile, states, content, settings, day }) {
       withGrownUp: sessions.filter((s) => s.copilot === true).length,
       partPlayed: sessions.filter((s) => s.complete === false).length,
     },
+    moved: gameMoves(profile, taughtUpTo, inWindow),
     checks: { columns: [...baseline, ...checks.slice(-CHECKS_SHOWN)], any: checks.length > 0, practice: practiceVsNew(profile ?? {}, content ?? {}, states) },
     patterns, ie,
     look: {
@@ -128,6 +129,14 @@ export function tutorReport({ profile, states, content, settings, day }) {
     assessment: assessmentReport(profile, content),
     missed: missedPatterns(states, content, from, day),
   };
+}
+
+function gameMoves(profile, taughtUpTo, inWindow) {
+  const moves = Array.isArray(profile?.moves) ? profile.moves : [];
+  const last = moves.at(-1);
+  const log = Array.isArray(profile?.pointerLog) ? profile.pointerLog : [];
+  const since = last && log.some((p) => p?.day > last.day);
+  return { movedUp: moves.filter((m) => inWindow(m?.day)).length, movedOn: last && last.to === taughtUpTo && !since ? last.day : null };
 }
 
 
@@ -271,7 +280,8 @@ export function recommendations(r) {
   if (r.cards.learning.length > 0) out.push(`Sound cards still learning (${andList(r.cards.learning.slice(0, 6))}): keep them in the daily card drill.`);
   if (r.heart.learning.length > 0) out.push(`Heart words still learning (${andList(r.heart.learning.slice(0, 6))}): read them in short phrases.`);
   if (r.glance.sessions < 12) out.push('Practice: about four short sessions a week keeps the review schedule on track.');
-  const confirm = `Tutor to confirm the lesson the game should be set to (now lesson ${r.glance.taughtUpTo}).`;
+  const moved = r.moved.movedUp > 0 ? `; the game moved her up ${r.moved.movedUp === 1 ? 'once' : `${r.moved.movedUp} times`} in these four weeks` : '';
+  const confirm = `Tutor to confirm the lesson the game should be set to (now lesson ${r.glance.taughtUpTo}${moved}).`;
   return [...out.slice(0, RECOMMENDATIONS - 1), confirm];
 }
 
@@ -423,7 +433,7 @@ export function printReport(r, meta = {}) {
   sections.push({ heading: 'Patterns in Errors', blocks: errors });
 
   const parts = [];
-  if (g.sessions > 0) parts.push(`Over the four weeks from ${dateOf(r.from)} to ${dateOf(r.to)}, she practiced in ${plural(g.sessions, 'session')} (${g.minutes} active minutes), working at lesson ${g.taughtUpTo}${g.unit ? `, ${g.unit.toLowerCase()}` : ''}.`);
+  if (g.sessions > 0) parts.push(`Over the four weeks from ${dateOf(r.from)} to ${dateOf(r.to)}, she practiced in ${plural(g.sessions, 'session')} (${g.minutes} active minutes), working at lesson ${g.taughtUpTo}${r.moved.movedOn !== null ? ` (moved by the game on ${dateOf(r.moved.movedOn)})` : ''}${g.unit ? `, ${g.unit.toLowerCase()}` : ''}.`);
   else parts.push(`No practice sessions were recorded from ${dateOf(r.from)} to ${dateOf(r.to)}; the game is set to lesson ${g.taughtUpTo}.`);
   if (trend) {
     parts.push(trend.way === 'one' ? `Accuracy was ${pct(trend.average)}.`

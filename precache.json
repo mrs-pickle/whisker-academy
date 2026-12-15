@@ -1,5 +1,5 @@
 {
-  "version": "7326cc4eb2adcaec346efdc574514e2abf05e751ea56a359dd7a5aaa06910a1d",
+  "version": "b0a38b06e2170970e715ed7a18acd6751c67ef8d38672e3a67c6b26ffa8553f5",
   "files": [
     "assets/art/bg/academy.webp",
     "assets/art/bg/belfry.webp",
@@ -1557,6 +1557,7 @@
     "assets/audio/v.robot.notright.mp3",
     "assets/audio/v.robot.pick.mp3",
     "assets/audio/v.robot.start.mp3",
+    "assets/audio/v.selfcheck.goodjob.mp3",
     "assets/audio/v.selfcheck.read.mp3",
     "assets/audio/v.selfcheck.said.mp3",
     "assets/audio/v.session.copilot.mp3",
@@ -6655,6 +6656,7 @@
     "src/curriculum/tiers.js",
     "src/curriculum/units.js",
     "src/engine/assessment-report.js",
+    "src/engine/auto-advance.js",
     "src/engine/check-form.js",
     "src/engine/check-table.js",
     "src/engine/dashboard.js",
@@ -6743,7 +6745,7 @@
   "packs": [
     {
       "id": "core",
-      "hash": "a890f78661d29d2f5bb5871c6d158154b40fa1ac1cb3462d454887b15d500b7c",
+      "hash": "95027e4171a377549a7518737e2bdaa70ea1b8d17d7fd93bcaf041aac07020ec",
       "files": [
         "assets/art/bg/belfry.webp",
         "assets/art/bg/chapel.webp",
@@ -7757,6 +7759,7 @@
         "assets/audio/v.robot.notright.mp3",
         "assets/audio/v.robot.pick.mp3",
         "assets/audio/v.robot.start.mp3",
+        "assets/audio/v.selfcheck.goodjob.mp3",
         "assets/audio/v.selfcheck.read.mp3",
         "assets/audio/v.selfcheck.said.mp3",
         "assets/audio/v.session.copilot.mp3",
@@ -9992,6 +9995,7 @@
         "src/curriculum/tiers.js",
         "src/curriculum/units.js",
         "src/engine/assessment-report.js",
+        "src/engine/auto-advance.js",
         "src/engine/check-form.js",
         "src/engine/check-table.js",
         "src/engine/dashboard.js",

@@ -12,7 +12,9 @@ import { startOverSection } from './start-over.js';
 
 export const SETTING_HELP = Object.freeze({
   taughtUpTo: { label: 'Taught up to UFLI lesson',
-    help: "The last UFLI lesson her tutor has taught. Everything she reads or spells uses only patterns up to this lesson. Moving it forward marks each new lesson's heart words as known, and you can change them in Instant words. Moving it back hides later words from her sessions; her progress on them is kept for when it moves forward again." },
+    help: "The UFLI lesson she is on. Her tutor can set it here at any time. With Move up automatically on, the game also moves it up, one UFLI lesson at a time, after a session she does well in. Everything she reads or spells uses only patterns up to this lesson. Moving it forward here marks the heart words of each new lesson as known, and you can change them in Instant words. Moving it back hides later words from her sessions; her progress on them is kept for when it moves forward again." },
+  autoMoveUp: { label: 'Move up automatically',
+    help: "When she finishes a session with 85% or better, once she has met some of her current UFLI lesson's own words, the game moves her to the next UFLI lesson. The score counts only answers the game can mark, at least 10 of them: the ones she checks herself are left out, and each Pass counts as a miss. There is no daily limit: a good Play more session moves her too. Anything she missed or passed in that session comes back early in her next sessions until she gets it right. Heart words from a lesson the game moves her into are taught as learning words, not marked known. If you move her lesson back while this is on, her next good session moves her up again: turn this off to keep her where you set her." },
   sessionMinutes: { label: 'Session length',
     help: "About how long a day's adventure lasts, in active minutes, with short movement breaks between rounds." },
   copilot: { label: 'Co-pilot (a grown-up plays with her)',
@@ -28,7 +30,7 @@ export const SETTING_HELP = Object.freeze({
   writeIt: { label: 'Write it after a missed word',
     help: 'Now and then, at most twice a lesson, after a word she missed: the word shows large, she taps each sound as it plays, then writes it on the screen pad or on paper, chalkboard or sand, and flips to compare. She checks it herself. It is never scored and never comes during a break.' },
   newWordPace: { label: 'New-word pace',
-    help: "How many new words come into each session. Steady is the usual pace. Gentle brings fewer, for a child who likes more practice first. Quick brings more, and more again in a big lesson, for a child racing ahead; with \"Play more\" at the end of a session she can play several sessions a day, each with its own new words. Every pace uses only the lessons her tutor has taught: when she has met them all, she practices them until the lesson moves on." },
+    help: "How many new words come into each session. Steady is the usual pace. Gentle brings fewer, for a child who likes more practice first. Quick brings more, and more again in a big lesson, for a child racing ahead; with \"Play more\" at the end of a session she can play several sessions a day, each with its own new words. Every pace uses only the lessons taught up to the one she is on: when she has met them all, she practices them until the lesson moves on." },
   cardRoutine: { label: 'Sound card routine',
     help: "How she answers a sound card, to match her tutor's drill. \"Letter name, key word, sound\" is used only for cards with a key word (set them in Sound cards); other cards stay sound only." },
   breakStyle: { label: 'Movement break style',
@@ -53,6 +55,7 @@ const capitalized = (id) => id.charAt(0).toUpperCase() + id.slice(1);
 const BREAK_LABELS = Object.freeze({ ballet: 'Ballet', jumps: 'Jumping', swim: 'Swimming', stretch: 'Cat stretch', parade: 'Royal parade' });
 
 const CHOICES = Object.freeze({
+  autoMoveUp: [[true, 'On'], [false, 'Off']],
   sessionMinutes: [[10, '10 minutes'], [15, '15 minutes'], [20, '20 minutes']],
   copilot: [[true, 'On'], [false, 'Off']],
   sShContrast: [[true, 'On'], [false, 'Off']],
@@ -198,6 +201,7 @@ export function mount(el, ctx, params = {}) {
   body.append(
     status,
     row('taughtUpTo', lesson, lessonNotes),
+    row('autoMoveUp', segmented('autoMoveUp')),
     row('sessionMinutes', segmented('sessionMinutes')),
     row('newWordPace', segmented('newWordPace')),
     row('copilot', segmented('copilot')),

@@ -5,6 +5,7 @@ export const MIX_IT_UP = 'mix-it-up';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   taughtUpTo: 41,
+  autoMoveUp: true,
   sessionMinutes: 15,
   copilot: true,
   sShContrast: true,
@@ -54,7 +55,7 @@ function tipsSeen(value) {
 }
 
 const SETTING_TYPES = Object.freeze({
-  taughtUpTo: 'number', sessionMinutes: 'number', copilot: 'boolean', sShContrast: 'boolean', ieEmphasis: 'boolean',
+  taughtUpTo: 'number', autoMoveUp: 'boolean', sessionMinutes: 'number', copilot: 'boolean', sShContrast: 'boolean', ieEmphasis: 'boolean',
   endingPairs: 'boolean', wordsAlone: 'boolean', writeIt: 'boolean',
   newWordPace: 'string', cardRoutine: 'string', breakStyle: 'string', mixOffered: 'boolean', textSpacing: 'string', tint: 'string', pin: 'string',
   printWords: 'boolean', flash: 'boolean', gamesOffered: 'boolean', muted: 'boolean', tipsSeen: 'object',
@@ -74,6 +75,7 @@ export function normalizeSettings(raw) {
   const games = r.gamesOffered === true;
   return {
     taughtUpTo: clampTaughtUpTo(r.taughtUpTo),
+    autoMoveUp: bool(r.autoMoveUp, d.autoMoveUp),
     sessionMinutes: oneOf(r.sessionMinutes, SESSION_MINUTES, d.sessionMinutes),
     copilot: bool(r.copilot, d.copilot),
     sShContrast: games ? bool(r.sShContrast, d.sShContrast) : true,

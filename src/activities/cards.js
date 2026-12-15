@@ -387,9 +387,14 @@ export function chooseOne(view, { choices, answer, hint, reward, praise, praiseL
 
 const PASS_LINE = 'pass.how';
 
-async function sayCheckLine(view, kind) {
+async function sayCheckLine(view, kind, directions = true) {
   const { ctx } = view;
   const line = `v.selfcheck.${kind}`;
+  if (!directions) {
+    await view.prompt([...view.current(), line], { play: [] });
+    await view.play([]);
+    return;
+  }
   const how = Boolean(ctx) && ctx.settings?.tipsSeen?.[PASS_LINE] !== true;
   const said = await view.prompt([...view.current(), line], { play: [line, ...(how ? ['v.pass.how'] : [])] });
   if (how && said) ctx.settings = { ...ctx.settings, tipsSeen: markTipSeen(ctx.settings?.tipsSeen, PASS_LINE) };
@@ -404,7 +409,7 @@ function selfCheck(buttons) {
     }));
 }
 
-export function judgeAloud(view, { copilot, kind, model, target, praise, praiseLines, canUndo = false, tips = [], firstHelp }) {
+export function judgeAloud(view, { copilot, kind, model, target, praise, praiseLines, canUndo = false, tips = [], firstHelp, directions = true }) {
   return new Promise((resolve) => {
     if (!view.live()) return;
     const start = now();
@@ -498,7 +503,7 @@ export function judgeAloud(view, { copilot, kind, model, target, praise, praiseL
     view.root.append(panel);
     if (copilot) offerTips(view.ctx, panel, [...TURN_TIPS[kind], ...tips]);
     view.choosing(true);
-    if (!copilot) sayCheckLine(view, kind);
+    if (!copilot) sayCheckLine(view, kind, directions);
   });
 }
 

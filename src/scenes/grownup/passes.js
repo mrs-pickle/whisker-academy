@@ -42,8 +42,9 @@ export function passLabel({ id, mode }, content, hero = 'princess') {
 
 const howWords = (how) => (how === null ? '' : `: ${HOW_WORDS[how]}`);
 
-export function passStatus({ back, how, closed }) {
+export function passStatus({ back, how, closed, untilRight }) {
   if (closed !== null) return `Done ${shortDate(closed)}${howWords(how)}`;
+  if (untilRight === true) return `${how === 'passed' ? 'Passed' : 'Missed'} — comes back until right`;
   if (back !== null && how !== null) return `Came back ${shortDate(back)}${howWords(how)}. Comes again in a later lesson.`;
   return 'Waiting to come back';
 }

@@ -144,7 +144,7 @@ export function buildSession({ content, states, settings, profile, day, rng, las
   const slots = Object.values(sizes).reduce((sum, n) => sum + n, 0);
   const extra = isExtraPractice(profile, day);
   const pools = gatherPools(content, settings, profile, { again: sizes.story > 1 && !extra });
-  const waiting = extra ? [] : waitingPasses(profile, day);
+  const waiting = extra ? waitingPasses(profile, day).filter(r => r.untilRight === true) : waitingPasses(profile, day);
   const waitingKeys = new Set(waiting.map(w => `${w.id}#${w.mode}`));
   const passedIn = (pool, size) => {
     const ids = new Set();

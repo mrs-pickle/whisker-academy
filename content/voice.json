@@ -173,6 +173,7 @@
 "copilot.sh": {"text": "Grown-up: she may say 'sip' for ship. Count it if she read the right word.", "prince": "Grown-up: he may say 'sip' for ship. Count it if he read the right word."},
 "selfcheck.read": {"text": "Did you read it? Click 'I read it!' or 'Let me hear it.'"},
 "selfcheck.said": {"text": "Did you say it? Click 'I said it!' or 'Let me try again.'"},
+"selfcheck.goodjob": {"text": "Good job!"},
 
 "error.tricky": {"text": "That's a tricky one we haven't practiced much yet."},
 "error.listen": {"text": "Listen."},
