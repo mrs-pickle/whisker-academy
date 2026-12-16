@@ -57,7 +57,7 @@ export function reportLetterLines(content, profile, states, day) {
   const working = families.filter(f => f.secure < f.ids.length && f.secure + f.practicing > 0).map(f => `${f.family} (${f.secure} of ${f.ids.length} secure)`);
   const habit = startHabit(states, day);
   return [
-    'She is learning print.',
+    'The student is learning print.',
     `Families secure: ${secure.length > 0 ? secure.join(', ') : 'none yet'}.`,
     ...(working.length > 0 ? [`In progress: ${working.join(', ')}.`] : []),
     habit.total > 0 ? `Pencil start found first try: ${habit.right} of ${habit.total} in 4 weeks.` : 'Pencil start: not asked yet in 4 weeks.',

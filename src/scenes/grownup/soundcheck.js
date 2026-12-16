@@ -1,7 +1,7 @@
 import { h } from '../../core/dom.js';
 import { PHONEMES } from '../../curriculum/phonemes.js';
 import { FLAVOUR } from '../../core/flavour.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { cornerFrame } from './gate.js';
 import { mount as mountSound } from './sound.js';
 
@@ -20,15 +20,15 @@ const GROUPS = Object.freeze([
   ['ws', 'Stretched words: each word said slowly, sound by sound'],
   ['s', 'Sentences'],
   ['v', 'Narrator lines'],
-  ['rr', "Gus's silly readings, not the real word on purpose, in his own voice, for robot reading. The tutor may want to hear them"],
+  ['rr', "Gus's silly readings, not the real word on purpose, in Gus's own voice, for robot reading. The tutor may want to hear them"],
 ]);
 const OTHER = Object.freeze(['other', 'Other clips']);
 
 export const NAME_SLOTS = Object.freeze([
-  Object.freeze({ id: 'name.princess', label: "Say her princess's name" }),
-  Object.freeze({ id: 'name.kitten', label: "Say her kitten's name" }),
+  Object.freeze({ id: 'name.princess', label: "Say your child's name" }),
+  Object.freeze({ id: 'name.kitten', label: "Say the kitten's name" }),
 ]);
-const NAME_TEXT = Object.freeze({ 'name.princess': "Her princess's name", 'name.kitten': "Her kitten's name" });
+const NAME_TEXT = Object.freeze({ 'name.princess': "Your child's name", 'name.kitten': "The kitten's name" });
 
 export function keywordSlots(deck, audio, recorded = new Set()) {
   const slots = new Map();
@@ -66,7 +66,7 @@ export function groupClips(ids) {
   return [...GROUPS, OTHER].flatMap(([key, title]) => (byKey.has(key) ? [{ key, title, ids: [... (byKey.get(key))].sort(byCodePoint) }] : []));
 }
 
-function labeler(content, hx = (text) => text) {
+function labeler(content, cw = (text) => text) {
   const sentences = new Map();
   for (const chapter of content?.story ?? []) {
     for (const scene of [...(chapter.scenes ?? []), ...(chapter.side ?? [])]) {
@@ -79,7 +79,7 @@ function labeler(content, hx = (text) => text) {
   const passage = content?.entrance?.passage;
   if (passage?.id) sentences.set(passage.id, passage.text);
   return (id) => {
-    if (Object.hasOwn(NAME_TEXT, id)) return hx(NAME_TEXT[ (id)]);
+    if (Object.hasOwn(NAME_TEXT, id)) return cw(NAME_TEXT[ (id)]);
     const dot = id.indexOf('.');
     const kind = id.slice(0, dot);
     const rest = id.slice(dot + 1);
@@ -119,8 +119,8 @@ export function mount(el, ctx, params = {}) {
   if (!body) return () => {};
 
   let alive = true;
-  const hx = heroWords(ctx);
-  const text = labeler(ctx.content, hx);
+  const cw = childWords(ctx);
+  const text = labeler(ctx.content, cw);
   const recorded = new Set();
   let flags = [];
   let active = null;
@@ -270,12 +270,12 @@ export function mount(el, ctx, params = {}) {
 
   body.append(
     h('p', {}, "Listen to each clip. If one sounds off, flag it, or record it again in your own voice: your recording replaces it everywhere in the game. Start with Sounds (about 45 short clips, 5 minutes). Sounds should have no extra \"uh\": /b/, not \"buh\"."),
-    h('p', { class: 'gu-hint' }, hx('Flag marks a clip you want to come back to (to record it again, or to ask her tutor). It adds a "flagged" tag here and changes nothing in the game. Type "flagged" in the search to list the clips you flagged. The small "clip" name under each line is only a label for finding it.')),
+    h('p', { class: 'gu-hint' }, cw('Flag marks a clip you want to come back to (to record it again, or to ask the tutor). It adds a "flagged" tag here and changes nothing in the game. Type "flagged" in the search to list the clips you flagged. The small "clip" name under each line is only a label for finding it.')),
     message,
     h('section', { class: 'gu-names' },
-      h('h2', { class: 'gu-subtitle' }, hx('Her names (optional)')),
-      h('p', { class: 'gu-hint' }, hx('The narrator says "Princess" and "Kitty". Record the names she chose, and they are said after the greeting at the castle and when the Entrance Quest ends.')),
-      NAME_SLOTS.map((slot) => clipRow(slot.id, { title: hx(slot.label), flaggable: false }))),
+      h('h2', { class: 'gu-subtitle' }, 'The names (optional)'),
+      h('p', { class: 'gu-hint' }, cw('The narrator says "Princess" (or "Prince") and "Kitty". Record the names, and they are said after the greeting at the castle and when the Entrance Quest ends.')),
+      NAME_SLOTS.map((slot) => clipRow(slot.id, { title: cw(slot.label), flaggable: false }))),
     keywords,
     h('h2', { class: 'gu-subtitle' }, "The narrator's clips"),
     search,
@@ -296,7 +296,7 @@ export function mount(el, ctx, params = {}) {
     const groups = groupClips(ids);
     if (groups.length === 0) {
       search.hidden = true;
-      listing.replaceChildren(h('p', { class: 'gu-empty' }, hx("The narrator's clips haven't been made yet, so there is nothing to listen to here yet. You can still record her names above.")));
+      listing.replaceChildren(h('p', { class: 'gu-empty' }, cw("The narrator's clips haven't been made yet, so there is nothing to listen to here yet. You can still record the names above.")));
       return;
     }
     listing.replaceChildren(...groups.map((group) => {

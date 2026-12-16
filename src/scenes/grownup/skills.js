@@ -1,12 +1,12 @@
 import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
 import { ITEM_WORDS, playLine, skillRows, troubleLine, TREND_WORDS } from '../../engine/skills.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { cornerFrame } from './gate.js';
 
 
-export const MASTERED_NOTE = 'Mastered means the game saw her get it right without help on 2 different days. Heart words count as mastered when she read them right in the Assessment or on 2 days in play; letters, when she wrote them right on several days. Your own marks are shown apart, as "Your mark".';
-export const TREND_NOTE = 'The trend compares her share right in play over the last 2 weeks with the 2 weeks before. Story reading uses her timed rereads, which are practised text.';
+export const MASTERED_NOTE = 'Mastered means the game saw your child get it right without help on 2 different days. Heart words count as mastered when read right in the Assessment or on 2 days in play; letters, when written right on several days. Your own marks are shown apart, as "Your mark".';
+export const TREND_NOTE = 'The trend compares the share right in play over the last 2 weeks with the 2 weeks before. Story reading uses the timed rereads, which are practised text.';
 const NAMES_SHOWN = 40;
 
 const weekLabel = (day) => new Date(day * 86400000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -40,7 +40,7 @@ export function checksLine(row) {
 
 const nameList = (names) => (names.length <= NAMES_SHOWN ? names.join(', ') : `${names.slice(0, NAMES_SHOWN).join(', ')} and ${names.length - NAMES_SHOWN} more`);
 
-export function playBlock(row, hx) {
+export function playBlock(row, cw) {
   const [one, many] = ITEM_WORDS[ (row.id)] ?? ['item', 'items'];
   const named = row.id !== 'story';
   const list = (label, items) => h('p', { class: 'gu-skill-list' }, h('strong', {}, `${label} (${items.length}): `),
@@ -51,11 +51,11 @@ export function playBlock(row, hx) {
     list('Practising', row.practising),
     row.id === 'story' ? null : h('p', { class: 'gu-skill-list' }, h('strong', {}, 'Trouble spots: '), h('span', { lang: 'en' }, troubleLine(row))),
     row.yourMark ? h('p', { class: 'gu-skill-list' }, h('strong', {}, 'Your mark: '), row.yourMark) : null,
-    ...row.notes.map((note) => h('p', { class: 'gu-hint' }, hx(note))),
+    ...row.notes.map((note) => h('p', { class: 'gu-hint' }, cw(note))),
     h('h2', { class: 'gu-subtitle' }, 'Checks and trend'),
     h('p', {}, checksLine(row)),
-    h('p', {}, hx(row.trend.text)),
-    h('p', { class: 'gu-hint' }, hx(MASTERED_NOTE)));
+    h('p', {}, cw(row.trend.text)),
+    h('p', { class: 'gu-hint' }, cw(MASTERED_NOTE)));
 }
 
 export function answerSets(profile) {
@@ -73,12 +73,12 @@ export function answerSets(profile) {
   return sets.sort((a, b) => a.day - b.day);
 }
 
-export function everyAnswer(ctx, hx) {
+export function everyAnswer(ctx, cw) {
   const go = opener(ctx);
   const sets = answerSets(ctx.profile);
   return h('section', { class: 'gu-every-answer' },
     h('h2', { class: 'gu-subtitle' }, 'See every answer'),
-    sets.length === 0 ? h('p', { class: 'gu-empty' }, hx('No Assessment or check yet. Her answers show here after her first one.'))
+    sets.length === 0 ? h('p', { class: 'gu-empty' }, cw('No Assessment or check yet. The answers show here after the first one.'))
       : h('ul', { class: 'gu-list gu-answer-sets' }, sets.map((s) => h('li', {},
         h('span', {}, `${s.label}, ${weekLabel(s.day)}`), ' ',
         h('button', { type: 'button', class: 'gu-button gu-small', 'data-answers': s.key, 'aria-label': `See every answer: ${s.label}, ${shortDate(s.day)}`, onClick: () => go('quest-results', s.params) }, 'See every answer')))));
@@ -87,7 +87,7 @@ export function everyAnswer(ctx, hx) {
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'skills');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
   const go = opener(ctx);
   const rows = rowsFor(ctx);
 
@@ -106,11 +106,11 @@ export function mount(el, ctx, params = {}) {
     h('span', { class: 'gu-skill-more', 'aria-hidden': 'true' }, 'See the detail ›')));
 
   body.append(
-    h('p', { class: 'gu-note' }, hx('What she can do, skill by skill: how she does in play, what she scored when she was tested and at her latest check, and which way it is going. Tap a skill to see every item.')),
+    h('p', { class: 'gu-note' }, cw('What your child can do, skill by skill: how it goes in play, the score when tested and at the latest check, and which way it is going. Tap a skill to see every item.')),
     h('ul', { class: 'gu-skills' }, rows.map(rowEl)),
-    h('p', { class: 'gu-hint' }, hx(MASTERED_NOTE)),
-    h('p', { class: 'gu-hint' }, hx(TREND_NOTE)),
-    everyAnswer(ctx, hx),
-    h('p', { class: 'gu-hint' }, hx('Practice by week, the monthly checks table and the Assessment\'s passage timing are on Practice and checks. Passes she is coming back to are on Passes.')));
+    h('p', { class: 'gu-hint' }, cw(MASTERED_NOTE)),
+    h('p', { class: 'gu-hint' }, cw(TREND_NOTE)),
+    everyAnswer(ctx, cw),
+    h('p', { class: 'gu-hint' }, cw('Practice by week, the monthly checks table and the Assessment\'s passage timing are on Practice and checks. Passes still to come back to are on Passes.')));
   return () => {};
 }

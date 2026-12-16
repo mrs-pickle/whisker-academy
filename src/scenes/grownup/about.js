@@ -1,5 +1,5 @@
 import { h } from '../../core/dom.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { cornerFrame } from './gate.js';
 import { PRINT_TIP } from './tips.js';
 
@@ -19,12 +19,12 @@ export const PRIVACY_PAGE = 'privacy.html';
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'about');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
   body.append(
-    h('p', {}, hx("Meadowlark's World: Whisker Academy is a home practice game for reading and spelling, played with a grown-up beside her. It practices only what has been taught, in UFLI Foundations order.")),
-    h('p', {}, hx('Her names, progress and your recordings stay on this device. Nothing is sent anywhere: there are no accounts, ads or tracking. Use Backup & restore to keep a copy.')),
+    h('p', {}, cw("Meadowlark's World: Whisker Academy is a home practice game for reading and spelling, played with a grown-up beside your child. It practices only what has been taught, in UFLI Foundations order.")),
+    h('p', {}, cw("The names, your child's progress and your recordings stay on this device. Nothing is sent anywhere: there are no accounts, ads or tracking. Use Backup & restore to keep a copy.")),
     h('p', {}, 'Read the ', h('a', { href: PRIVACY_PAGE, target: '_blank', rel: 'noopener' }, 'Privacy policy'), ' (it opens in a new tab).'),
-    h('p', {}, hx(PRINT_TIP)),
+    h('p', {}, cw(PRINT_TIP)),
     h('p', {}, NARRATION_CREDIT),
     h('p', {}, SOUNDS_CREDIT),
     h('h2', { class: 'gu-subtitle' }, 'Notices'),

@@ -1,6 +1,5 @@
 import { h } from '../core/dom.js';
 import { LETTER_SECURE_BOX } from '../engine/session-builder.js';
-import { heroOf } from '../profile/hero.js';
 import { pencilBanner } from '../ui/components.js';
 import { offerTips, PENCIL_TIPS } from '../ui/tips.js';
 import { cardSoundClips, createActivityView, listenDisc, now, wait } from './cards.js';
@@ -258,7 +257,7 @@ function grownUpsTurn(view, kind, paper, toPaper) {
     if (!view.live()) return;
     const end = (answer) => view.lock.run(async () => { banner.remove(); view.root.classList.remove('pencil-writing'); resolve(answer); });
     const onPaper = paper && !paper.on && toPaper ? () => { paper.on = true; toPaper(); } : undefined;
-    const banner = pencilBanner({ kind, onYes: () => end('yes'), onAgain: () => end('again'), onSkip: () => end('skip'), onPaper, hero: heroOf(view.ctx?.profile) });
+    const banner = pencilBanner({ kind, onYes: () => end('yes'), onAgain: () => end('again'), onSkip: () => end('skip'), onPaper });
     view.root.classList.add('pencil-writing');
     view.root.append(banner);
     if (kind === 'letter') offerTips(view.ctx, banner, PENCIL_TIPS);

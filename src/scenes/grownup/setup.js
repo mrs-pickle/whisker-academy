@@ -2,7 +2,8 @@ import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
 import { CHOOSABLE_LESSONS, LAST_LESSON } from '../../curriculum/lessons.js';
 import { lastTeachableLesson } from '../../engine/auto-advance.js';
-import { HEROES, heroOf, heroWords, withHero } from '../../profile/hero.js';
+import { HEROES, heroOf, withHero } from '../../profile/hero.js';
+import { childName, childText, childWords } from '../../ui/child-words.js';
 import { newProfile } from '../../profile/profile.js';
 import { clampTaughtUpTo, normalizeSettings } from '../../profile/settings.js';
 import { closeAdultGate } from '../../ui/adult-gate.js';
@@ -15,7 +16,7 @@ import { testSoundControls } from './sound.js';
 
 
 
-export const SETUP_STEPS = Object.freeze(['pin', 'names', 'hero', 'look', 'outfit', 'kitten', 'start', 'lesson', 'copilot', 'sound']);
+export const SETUP_STEPS = Object.freeze(['pin', 'names', 'hero', 'look', 'outfit', 'kitten', 'start', 'copilot', 'sound']);
 
 export const CHILD_STEPS = Object.freeze(['hero', 'look', 'outfit', 'kitten']);
 
@@ -26,6 +27,8 @@ export const NEW_STUDENT_LINES = Object.freeze({
 export const ASSESS_START = 1;
 
 export const setupSteps = (settings) => (typeof settings.pin === 'string' ? SETUP_STEPS.filter((step) => step !== 'pin') : SETUP_STEPS);
+
+export const SURE_TEXT = 'Not every child starts at the same level. The Assessment takes 5 to 10 minutes and finds the right lesson for your child, so the game is not too easy or too hard. It also tells the game which heart words your child already knows.';
 
 export const NAME_MAX = 24;
 const FIRST_LESSON = 1;
@@ -66,7 +69,7 @@ export function checkSetupStep(step, answers) {
   if (step === 'names') {
     const princess = cleanName(answers.princessName);
     const kitten = cleanName(answers.kittenName);
-    if (!princess) return "Type the child's name.";
+    if (!princess) return "Type your child's name.";
     if (!kitten) return 'Type a name for the kitten.';
     if (princess.length > NAME_MAX || kitten.length > NAME_MAX) return `Keep each name to ${NAME_MAX} characters or fewer.`;
   }
@@ -114,12 +117,16 @@ export function mount(el, ctx) {
   ctx.setupDraft = draft;
   const { answers } = draft;
   const steps = setupSteps(ctx.settings);
-  const hx = heroWords({ profile: { look: answers.look } });
+  const cw = ( text) => childText(text, childName({ princessName: answers.princessName }));
 
   const count = h('p', { class: 'gu-step-count' });
   const panel = h('div', { class: 'gu-setup-step' });
   const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
-  const back = h('button', { type: 'button', class: 'gu-button', onClick: () => { draft.index = Math.max(0, draft.index - 1); show(); } }, 'Back');
+  const back = h('button', { type: 'button', class: 'gu-button', onClick: () => {
+    if (draft.unsure) { draft.unsure = false; show('start:lesson'); return; }
+    draft.index = Math.max(0, draft.index - 1);
+    show();
+  } }, 'Back');
   const next = h('button', { type: 'submit', class: 'gu-button gu-primary' }, 'Next');
 
   const field = (label, id, value, set, attrs = {}) => h('div', { class: 'gu-field' },
@@ -148,10 +155,6 @@ export function mount(el, ctx) {
     show(`hero:${hero}`);
   };
 
-  const lessonSelect = () => h('select', { class: 'gu-select', id: 'gu-setup-lesson',
-    onChange: ( e) => { answers.taughtUpTo = Number( (e.target).value); show(); } },
-  CHOOSABLE_LESSONS.map((lesson) => h('option', { value: String(lesson.n), selected: lesson.n === answers.taughtUpTo }, `${lesson.n}: ${lesson.concept}`)));
-
   const assessFromSelect = () => h('select', { class: 'gu-select', id: 'gu-setup-assess-from',
     onChange: ( e) => { const v = (e.target).value; answers.assessFrom = v === '' ? null : Number(v); } },
   h('option', { value: '', selected: answers.assessFrom == null }, 'Start from the beginning'),
@@ -159,7 +162,7 @@ export function mount(el, ctx) {
 
   const restoring = restoreControls(ctx, { needsPin: true, onRestored: () => restored() });
   const restored = () => {
-    const hx = heroWords(ctx);
+    const cw = childWords(ctx, { always: true });
     ctx.setupDraft = null;
     count.textContent = '';
     back.hidden = true;
@@ -167,19 +170,14 @@ export function mount(el, ctx) {
     message.textContent = '';
     panel.replaceChildren(
       h('h1', { class: 'gu-title' }, 'Welcome back!'),
-      h('p', {}, hx(RESTORED_MESSAGE)),
+      h('p', {}, cw(RESTORED_MESSAGE)),
       h('button', { type: 'button', class: 'gu-button gu-primary', onClick: () => { lock.run(() => ctx.router.go('hub')).catch((err) => console.error('The castle could not open', err)); } }, 'Go to the castle'));
-  };
-
-  const lessonNote = () => {
-    const note = contentNote(answers.taughtUpTo, ctx.content);
-    return note ? h('p', { class: 'gu-hint' }, note) : null;
   };
 
   const views = {
     hero: () => [
       h('h1', { class: 'gu-title' }, 'Who is the hero of the story?'),
-      h('p', { class: 'gu-hint' }, 'The child picks, with you beside or on their own. You can change this later in Settings.'),
+      h('p', { class: 'gu-hint' }, cw('Your child picks, with you beside or alone. You can change this later in Settings.')),
       h('div', { class: 'gu-hero-choices', role: 'group', 'aria-label': 'The hero' }, HEROES.map((hero) => h('button', {
         type: 'button', class: 'gu-choice gu-hero-choice', 'data-choice': `hero:${hero}`, 'aria-pressed': String(heroOf({ look: answers.look }) === hero),
         onClick: () => chooseHero(hero) },
@@ -193,7 +191,7 @@ export function mount(el, ctx) {
       field('The same PIN again', 'gu-setup-pin2', answers.pin2, (v) => { answers.pin2 = v; }, { type: 'password', inputmode: 'numeric', maxlength: '8' }),
       h('section', { class: 'gu-restore' },
         h('h2', { class: 'gu-subtitle' }, 'Restoring from a backup?'),
-        h('p', { class: 'gu-hint' }, 'If your child already plays on another device, skip these questions: choose the backup file saved there. It brings back their progress, the settings, the recordings and the PIN.'),
+        h('p', { class: 'gu-hint' }, "If your child already plays on another device, skip these questions: choose the backup file saved there. It brings back your child's progress, the settings, the recordings and the PIN."),
         ...restoring.nodes),
     ],
     names: () => [
@@ -203,7 +201,7 @@ export function mount(el, ctx) {
         : 'Your child will see these names in the game. The narrator says the title of the hero and "Kitty".'),
       field("Your child's name", 'gu-setup-princess', answers.princessName, (v) => { answers.princessName = v; }, { maxlength: String(NAME_MAX) }),
       field("The kitten's name", 'gu-setup-kitten', answers.kittenName, (v) => { answers.kittenName = v; }, { maxlength: String(NAME_MAX) }),
-      h('p', { class: 'gu-hint' }, 'Next, the child picks a princess or a prince, and how they look: pass the screen over, or pick together.'),
+      h('p', { class: 'gu-hint' }, cw('Next, your child picks a princess or a prince, and the look: pass the screen over, or pick together.')),
     ],
     look: () => [
       h('h1', { class: 'gu-title' }, 'How you look'),
@@ -220,34 +218,36 @@ export function mount(el, ctx) {
       h('div', { class: 'gu-look' }, preview(), h('div', { class: 'gu-look-choices' }, swatches('kittenFur', 'Kitten fur'))),
     ],
     start: () => [
-      h('h1', { class: 'gu-title' }, hx('Last, for the grown-up: her lesson')),
-      h('p', {}, hx("The Assessment is 5 to 10 minutes of reading with you beside her, marking each word, as on her first day. She hears only that it is a day at the Academy, never a test. It suggests a UFLI lesson; you keep it or change it, and her tutor's number wins.")),
-      h('div', { class: 'gu-field' }, h('label', { class: 'gu-label', for: 'gu-setup-assess-from' }, hx('Her lesson, roughly, if you know it')),
+      h('h1', { class: 'gu-title' }, cw("Last, for the grown-up: your child's lesson")),
+      h('p', {}, cw("The Assessment is 5 to 10 minutes of reading with you alongside, marking each word, as on the first day. Your child hears only that it is a day at the Academy, never a test. It suggests a UFLI lesson; you keep it or change it, and the tutor's number wins.")),
+      draft.unsure ? null : h('div', { class: 'gu-field' }, h('label', { class: 'gu-label', for: 'gu-setup-assess-from' }, cw('Where should the Assessment start? (optional)')),
         assessFromSelect(),
-        h('p', { class: 'gu-hint' }, 'The reading starts just below it, and goes down by itself if that is too hard.')),
-      h('div', { class: 'gu-row gu-start-choices' },
-        h('button', { type: 'button', class: 'gu-button gu-primary', 'data-choice': 'start:assessment', onClick: () => finish('assessment', undefined, { assess: true }) }, 'Do the Assessment now (recommended)'),
-        h('button', { type: 'button', class: 'gu-button', 'data-choice': 'start:lesson', onClick: () => forward() }, 'I know the lesson')),
-    ],
-    lesson: () => [
-      h('h1', { class: 'gu-title' }, hx('Which UFLI lesson has she been taught up to?')),
-      h('p', {}, hx("Everything she reads or spells in the game uses only the patterns taught up to this lesson. Ask her tutor if you're not sure; you can change it any time in Settings as her tutor moves on.")),
-      h('div', { class: 'gu-field' }, h('label', { class: 'gu-label', for: 'gu-setup-lesson' }, hx('Her lesson')), lessonSelect()),
-      lessonNote(),
+        h('p', { class: 'gu-hint' }, cw("If you know your child's lesson roughly, pick it: the reading starts just below it, and goes down by itself if that is too hard."))),
+      draft.unsure
+        ? h('section', { class: 'gu-confirm gu-start-sure', role: 'group', 'aria-labelledby': 'gu-start-sure-title' },
+          h('h2', { class: 'gu-subtitle', id: 'gu-start-sure-title', tabindex: '-1' }, 'Are you sure?'),
+          h('p', {}, cw(SURE_TEXT)),
+          h('div', { class: 'gu-row gu-start-choices' },
+            h('button', { type: 'button', class: 'gu-button gu-primary', 'data-choice': 'start:assessment', onClick: () => finish('assessment', undefined, { assess: true }) }, 'Do the Assessment (recommended)'),
+            h('button', { type: 'button', class: 'gu-button', 'data-choice': 'start:know', onClick: () => { draft.unsure = false; forward(); } }, cw("I know my child's lesson"))))
+        : h('div', { class: 'gu-row gu-start-choices' },
+          h('button', { type: 'button', class: 'gu-button gu-primary', 'data-choice': 'start:assessment', onClick: () => finish('assessment', undefined, { assess: true }) }, 'Do the Assessment now (recommended)'),
+          h('button', { type: 'button', class: 'gu-button', 'data-choice': 'start:lesson', onClick: () => { draft.unsure = true; show('start:assessment'); } }, cw("I know my child's lesson"))),
     ],
     copilot: () => [
-      h('h1', { class: 'gu-title' }, hx('Will a grown-up play with her?')),
-      h('p', {}, hx("The game works best with a grown-up helper beside her. When it's your turn, you judge her reading with ✓ Yes, ↻ Try again or 🔊 Help. On days with no grown-up, she checks herself instead. She can switch this at the start of each session too.")),
+      h('h1', { class: 'gu-title' }, cw('Will a grown-up play along with your child?')),
+      h('p', {}, cw("The game works best with a grown-up helper alongside. When it's your turn, you judge your child's reading with ✓ Yes, ↻ Try again or 🔊 Help. On days with no grown-up, your child self-checks instead, and can switch this at the start of each session too.")),
       h('div', { class: 'gu-segmented', role: 'group', 'aria-label': 'Grown-up helper' },
-        [[true, hx('Yes, a grown-up helper plays with her')], [false, hx('No, she plays on her own')]].map(([value, label]) =>
+        [[true, cw('Yes, a grown-up helper plays along')], [false, cw('No, your child plays alone')]].map(([value, label]) =>
           h('button', { type: 'button', class: 'gu-choice', 'aria-pressed': String(answers.copilot === value), onClick: () => { answers.copilot = (value); show(); } }, (label)))),
     ],
     sound: () => [
       h('h1', { class: 'gu-title' }, 'One more thing: test the sound'),
       h('p', {}, "Tap Test sound. Kitty says hello; if you don't hear Kitty, a short list helps you fix it. The microphone is never used."),
       testSoundControls(ctx, { persist: false }),
+      h('p', { class: 'gu-hint' }, cw("Then you choose your child's lesson in the grown-up corner's Settings > Level, and your child can play.")),
       h('div', { class: 'gu-row' },
-        h('button', { type: 'button', class: 'gu-button gu-primary', onClick: () => finish('hub') }, 'Finish and go to the castle')),
+        h('button', { type: 'button', class: 'gu-button gu-primary', 'data-choice': 'finish:level', onClick: () => finishToLevel() }, cw("Finish and choose your child's lesson"))),
     ],
   };
 
@@ -273,16 +273,16 @@ export function mount(el, ctx) {
 
   function forward() {
     const problem = checkSetupStep(steps[draft.index], answers);
-    if (problem) { message.textContent = hx(problem); return; }
+    if (problem) { message.textContent = cw(problem); return; }
     draft.index = Math.min(steps.length - 1, draft.index + 1);
     show();
   }
 
   const finish = (scene, params, { assess = false } = {}) => lock.run(async () => {
-    const done = await finishSetup(ctx.settings, assess ? { ...answers, taughtUpTo: ASSESS_START } : answers, ctx.content?.wardrobe);
+    const done = await finishSetup(ctx.settings, { ...answers, taughtUpTo: ASSESS_START }, ctx.content?.wardrobe);
     ctx.settings = done.settings;
     const from = Number.isInteger(answers.assessFrom) ? { assessFrom: answers.assessFrom } : {};
-    ctx.profile = assess ? { ...done.profile, assessFirst: true, ...from } : done.profile;
+    ctx.profile = assess ? { ...done.profile, assessFirst: true, ...from } : { ...done.profile, levelPending: true };
     try {
       await ctx.save();
     } catch (err) {
@@ -291,10 +291,17 @@ export function mount(el, ctx) {
       return;
     }
     ctx.setupDraft = null;
+    if (scene === 'grownup/level') ctx.cornerEntry = 'pin';
     await ctx.router.go(scene, params);
   }).catch((err) => console.error('Setup could not finish', err));
+  const finishToLevel = () => (steps.includes('pin')
+    ? finish('grownup/level', { unlocked: true, firstTime: true })
+    : finish('grownup/gate', { next: 'level' }));
 
-  const card = h('form', { class: 'gu-card gu-setup', onSubmit: ( event) => { event.preventDefault(); forward(); } },
+  const card = h('form', { class: 'gu-card gu-setup', onSubmit: ( event) => {
+    event.preventDefault();
+    if (steps[draft.index] !== 'start') forward();
+  } },
     unsavedBanner(ctx),
     count,
     panel,

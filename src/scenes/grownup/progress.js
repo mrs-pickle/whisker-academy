@@ -4,7 +4,7 @@ import { checkColumns, practiceLine, practiceVsNew } from '../../engine/check-ta
 import { FROM_ANSWERS } from '../../engine/heart-words.js';
 import { familyLine, letterFamilies } from '../../engine/letters.js';
 import { summarize } from '../../engine/progress.js';
-import { heroOf, heroWords } from '../../profile/hero.js';
+import { childName, childWords } from '../../ui/child-words.js';
 import { isComplete } from '../../profile/profile.js';
 import { isTooFast, passageLines, passageTimer, TOO_FAST_NOTE } from '../passage-timer.js';
 import { cornerFrame } from './gate.js';
@@ -63,7 +63,7 @@ export const CHECK_NOTES = Object.freeze([
   'About 1 to 1.5 words per minute per week is good growth at best, and those norms are old.',
   "One month's wobble means little. Forms are similar, not equal.",
 ]);
-export const GAP_NOTE = 'A gap between practice and new words means she may be remembering words rather than sounding them out. It is worth raising with her tutor.';
+export const GAP_NOTE = "A gap between practice and new words means your child may be remembering words rather than sounding them out. It is worth raising with your child's tutor.";
 export const PH_NOTE = 'ph is checked with made-up words: no fresh real words exist at this level.';
 export const TH_NOTE = 'Either th sound counts on a made-up word.';
 export const NO_FORM_NOTE = 'Every monthly check form has been used. A later release adds more.';
@@ -71,7 +71,7 @@ export const NO_FORM_NOTE = 'Every monthly check form has been used. A later rel
 const cell = (part) => (part.total > 0 ? `${part.correct} of ${part.total}` : '—');
 const passageCellText = (p) => (p.stopped ? 'not timed' : p.wcpm == null ? 'not read' : `${p.wcpm} wcpm, ${p.errors ?? 0} missed`);
 
-function checksSection(ctx, hx) {
+function checksSection(ctx, cw) {
   const columns = checkColumns(ctx.profile, ctx.content?.checks);
   if (columns.length === 0) return [];
   const checks = columns.filter((c) => c.kind === 'check');
@@ -83,7 +83,7 @@ function checksSection(ctx, hx) {
   const none = formsLeft(ctx.content?.checks, ctx.profile.checks ?? []).length === 0 && (ctx.content?.checks?.forms ?? []).length > 0;
   return [
     h('h2', { class: 'gu-subtitle' }, 'Monthly checks'),
-    checks.length === 0 ? h('p', { class: 'gu-empty' }, hx('No monthly check yet. One is ready 28 days after her starting check (the Entrance Quest or the Assessment).')) : null,
+    checks.length === 0 ? h('p', { class: 'gu-empty' }, cw('No monthly check yet. One is ready 28 days after the starting check (the Entrance Quest or the Assessment).')) : null,
     h('table', { class: 'gu-table gu-check-table' },
       h('thead', {}, head),
       h('tbody', {},
@@ -100,7 +100,7 @@ function checksSection(ctx, hx) {
         } }, 'See every answer')))))),
     h('p', { class: 'gu-hint' }, 'A passage marked "not timed" was stopped before the end. That is not a low score.'),
     ...practice.map((p) => h('p', { class: 'gu-check-practice' }, practiceLine(p))),
-    practice.length > 0 ? h('p', { class: 'gu-hint' }, hx(GAP_NOTE)) : null,
+    practice.length > 0 ? h('p', { class: 'gu-hint' }, cw(GAP_NOTE)) : null,
     reached50 ? h('p', { class: 'gu-hint' }, PH_NOTE) : null,
     ...CHECK_NOTES.map((text) => h('p', { class: 'gu-hint' }, text)),
     none ? h('p', { class: 'gu-note' }, NO_FORM_NOTE) : null,
@@ -112,13 +112,13 @@ const outOf = (part) => (part && part.total > 0 ? `${part.correct} of ${part.tot
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'progress');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
   const r = progressReport(ctx.states, ctx.profile);
   const b = r.baseline;
 
   const passage = ctx.content?.entrance?.passage;
   const passageCell = h('td', { class: 'gu-passage-cell' });
-  const retime = h('div', { class: 'gu-retime', role: 'group', 'aria-label': hx('Time her reading again'), hidden: true });
+  const retime = h('div', { class: 'gu-retime', role: 'group', 'aria-label': cw("Time your child's reading again"), hidden: true });
   const retimeMessage = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
   const retimeNote = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
   const drawPassage = () => {
@@ -135,9 +135,9 @@ export function mount(el, ctx, params = {}) {
     retime.replaceChildren(
       h('div', { class: 'gu-retime-head' },
         h('button', { type: 'button', class: 'gu-button gu-small', onClick: () => { retime.hidden = true; } }, 'Cancel'),
-        h('p', { class: 'gu-hint' }, hx('Have her read the story aloud again, and time it here. Her new timing replaces the old one.'))),
+        h('p', { class: 'gu-hint' }, cw('Have your child read the story aloud again, and time it here. The new timing replaces the old one.'))),
       h('div', { class: 'gu-retime-page passage-page', lang: 'en' }, passageLines(passage.text).map((line) => h('p', { class: 'story-line' }, line))),
-      passageTimer({ wordCount: passage.wordCount, title: hx('Time her reading'), finishLabel: 'Save this timing', hero: heroOf(ctx.profile), onFinish: ({ wcpm, errors }) => {
+      passageTimer({ wordCount: passage.wordCount, title: cw("Time your child's reading"), finishLabel: 'Save this timing', name: childName(ctx.profile), onFinish: ({ wcpm, errors }) => {
         if (wcpm === null) { retimeNote.textContent = 'That was too short to time.'; return; }
         const detail = ctx.profile.baselineDetail;
         ctx.profile = { ...ctx.profile, baseline: { ...ctx.profile.baseline, passage: { wcpm, errors } },
@@ -157,29 +157,29 @@ export function mount(el, ctx, params = {}) {
 
   body.append(...[
     storyNoteBox(ctx).el,
-    h('p', { class: 'gu-note' }, hx("What to watch here is steady practice, more words and sounds mastered, and her baseline compared with later checks. Her lesson, its moves and her latest accuracy are on Today.")),
+    h('p', { class: 'gu-note' }, cw("What to watch here is steady practice, more words and sounds mastered, and the baseline compared with later checks. Your child's lesson, its moves and the latest accuracy are on Today.")),
 
     h('h2', { class: 'gu-subtitle' }, 'Practice'),
     r.weeks.length === 0 ? h('p', { class: 'gu-empty' }, 'No sessions yet.') : h('table', { class: 'gu-table' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Week of'), h('th', {}, 'Sessions'), h('th', {}, 'Rounds'), h('th', {}, 'Active minutes'))),
       h('tbody', {}, r.weeks.map((w) => h('tr', {}, h('td', {}, weekLabel(w.week)),
         h('td', {}, w.partPlayed > 0 ? `${w.sessions} (${w.partPlayed} part-played)` : w.sessions), h('td', {}, w.rounds), h('td', {}, w.minutes))))),
-    !r.weeks.some((w) => w.partPlayed > 0) ? null : h('p', { class: 'gu-hint' }, hx('A part-played session is one she left before the end of the path. Its rounds and minutes count, and coming back the same day carries on from the first round she had not finished.')),
+    !r.weeks.some((w) => w.partPlayed > 0) ? null : h('p', { class: 'gu-hint' }, cw('A part-played session is one left before the end of the path. Its rounds and minutes count, and coming back the same day carries on from the first round not finished.')),
 
     h('h2', { class: 'gu-subtitle' }, 'Mastered'),
     h('div', { class: 'gu-stats' },
       stat('words', r.mastered.words),
       stat('sound cards', r.mastered.cards),
       stat('still learning', r.learning),
-      stat(hx('heart words known from her answers'), heartFromAnswers(ctx.profile)),
-      stat(hx('heart words Known on her list'), r.instantKnown)),
-    h('p', { class: 'gu-hint' }, hx('Mastered means right without help on 2 different days, after several reviews. A later slip sends an item back for more practice; its history is kept. Heart words are counted as on Skills > Heart words: "from her answers" means read right in the Assessment or on 2 days in play; "Known on her list" also counts the ones the tutor marked.')),
-    h('p', { class: 'gu-hint' }, hx('"Sound cards" here counts the cards she has mastered in play. Your mark on Skills > Sounds is different: it is how her tutor sees each card, and it only changes which cards the drill shows more often.')),
+      stat(cw("heart words known from your child's answers"), heartFromAnswers(ctx.profile)),
+      stat(cw("heart words Known on your child's list"), r.instantKnown)),
+    h('p', { class: 'gu-hint' }, cw(`Mastered means right without help on 2 different days, after several reviews. A later slip sends an item back for more practice; its history is kept. Heart words are counted as on Skills > Heart words: "from your child's answers" means read right in the Assessment or on 2 days in play; "Known on your child's list" also counts the ones the tutor marked.`)),
+    h('p', { class: 'gu-hint' }, cw(`"Sound cards" here counts the cards mastered in play. Your mark on Skills > Sounds is different: it is how your child's tutor sees each card, and it only changes which cards the drill shows more often.`)),
 
     ...((ctx.content?.letters ?? []).length === 0 ? [] : [
       h('h2', { class: 'gu-subtitle' }, 'Letter writing'),
       h('ul', { class: 'gu-list gu-letter-families' }, letterFamilies(ctx.content, ctx.profile, ctx.states ?? new Map()).map((f) => h('li', {}, familyLine(f)))),
-      h('p', { class: 'gu-hint' }, hx('Secure: marked fine in Skills > Letter writing, or written right on several days. Practicing: met in the pencil round.')),
+      h('p', { class: 'gu-hint' }, cw('Secure: marked fine in Skills > Letter writing, or written right on several days. Practicing: met in the pencil round.')),
     ]),
 
     h('h2', { class: 'gu-subtitle' }, 'Baseline (Entrance Quest)'),
@@ -189,14 +189,14 @@ export function mount(el, ctx, params = {}) {
       h('tr', {}, h('th', {}, 'Made-up words read'), h('td', {}, outOf(b.nonsense))),
       h('tr', {}, h('th', {}, 'Dictated words spelled'), h('td', {}, `${outOf(b.dictation)}${b.dictation?.tier ? ` (spelling starts at tier ${b.dictation.tier}: ${TIER_NOTES[ (b.dictation.tier)] ?? 'the easiest words first'})` : ''}`)),
       h('tr', {}, h('th', {}, 'Passage'), passageCell)))
-      : h('p', { class: 'gu-empty' }, hx("The Entrance Quest hasn't been played yet. It starts the first time she presses Play.")),
+      : h('p', { class: 'gu-empty' }, cw("The Entrance Quest hasn't been played yet. It starts the first time your child presses Play.")),
     b ? h('button', { type: 'button', class: 'gu-button', onClick: () => {
       ctx.router.go('grownup/quest-results', { unlocked: true }).catch(( err) => console.error('Quest results could not open', err));
     } }, 'See every answer') : null,
     b ? retimeMessage : null,
-    ...checksSection(ctx, hx),
+    ...checksSection(ctx, cw),
 
-    h('p', { class: 'gu-hint' }, hx('To erase her progress and begin again with the Entrance Quest, use Start over at the end of More settings, in Settings.'))].filter((node) => node !== null));
+    h('p', { class: 'gu-hint' }, cw("To erase your child's progress and begin again with the Entrance Quest, use Start over at the end of More settings, in Settings."))].filter((node) => node !== null));
   if (b) (body.closest('.grownup') ?? el).append(retime);
   return () => {};
 }

@@ -1,5 +1,6 @@
 import { h } from '../core/dom.js';
-import { heroLine, heroOf } from '../profile/hero.js';
+import { childName, childText } from './child-words.js';
+import { COPILOT_TURN } from './components.js';
 
 export const GROWNUP_TIPS = Object.freeze(['copilot.turn', 'copilot.turn.said', 'copilot.wait', 'copilot.hint', 'copilot.rule', 'copilot.timing', 'copilot.th', 'copilot.sh', 'copilot.pencil']);
 
@@ -53,7 +54,20 @@ function aim(box, control) {
   });
 }
 
-const tipText = (ctx, id) => heroLine(ctx?.content?.voice?.[id], heroOf(ctx?.profile));
+export const TIP_WORDS = Object.freeze({
+  'copilot.turn': COPILOT_TURN.read,
+  'copilot.turn.said': COPILOT_TURN.said,
+  'copilot.rule': 'Grown-up: count it if your child read the right word.',
+  'copilot.timing': 'Grown-up: tap Start when your child begins reading, and Done at the last word.',
+  'copilot.sh': "Grown-up: your child may say 'sip' for ship. That still counts: it is the right word.",
+});
+
+function tipText(ctx, id) {
+  const line = ctx?.content?.voice?.[id];
+  const text = Object.hasOwn(TIP_WORDS, id) ? TIP_WORDS[ (id)] : line?.text;
+  if (line == null || typeof text !== 'string') return undefined;
+  return childText(text, childName(ctx?.profile));
+}
 
 function remembering(ctx) {
   let queued = false;

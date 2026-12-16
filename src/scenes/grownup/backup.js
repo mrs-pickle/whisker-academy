@@ -2,7 +2,7 @@ import { h } from '../../core/dom.js';
 import { FLAVOUR } from '../../core/flavour.js';
 import { createLock } from '../../core/lock.js';
 import { exportBackup } from '../../profile/backup.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { PRE_STUDENTS_BACKUP_KEY } from '../../profile/migrate.js';
 import { createStudentStore } from '../../profile/students.js';
 import { askGrownUp, cornerFrame, studentLine } from './gate.js';
@@ -23,10 +23,10 @@ export const PRE_STUDENTS_FILE_NAME = 'whisker-academy-backup-before-students.js
 export function backupIntro(flavour = FLAVOUR) {
   return flavour === 'app'
     ? [
-      'Her progress is kept on this phone or tablet. Save a backup file now and then, and before moving to a new device: restore it there from this screen.',
+      "Your child's progress is kept on this phone or tablet. Save a backup file now and then, and before moving to a new device: restore it there from this screen.",
       "The device's own backup (iCloud or Google) may keep a copy of the game too, but it comes back only when a whole device is restored or the app is reinstalled, and not on demand. The backup file you save here is the copy to trust.",
     ]
-    : ['Her progress is kept in this browser on this device. Save a backup file now and then, and before moving to another computer or device: restore it there from this screen.'];
+    : ["Your child's progress is kept in this browser on this device. Save a backup file now and then, and before moving to another computer or device: restore it there from this screen."];
 }
 
 export const PUT_BACK = 'The progress from before the last restore is back. What was here a moment ago is kept in its place, so you can switch back the same way.';
@@ -43,7 +43,7 @@ export function downloadText(el, urls, text, name) {
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'backup');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
   const lock = createLock();
   const urls = [];
   const base = ctx.store.base ?? null;
@@ -68,7 +68,7 @@ export function mount(el, ctx, params = {}) {
   });
   const saved = isoDay(ctx.day);
   const save = () => saveFile(() => exportBackup(ctx.store, { saved }), backupFileName(ctx.day), exportMessage,
-    hx('Your browser puts it in your Downloads. Keep it somewhere safe; it holds her progress and your recordings.'));
+    cw("Your browser puts it in your Downloads. Keep it somewhere safe; it holds your child's progress and your recordings."));
   const saveDevice = () => saveFile(() => exportBackup( (base), { saved }), deviceBackupFileName(ctx.day), deviceMessage,
     'Your browser puts it in your Downloads. Keep it somewhere safe; it holds every student on this device and your recordings.');
 
@@ -93,7 +93,7 @@ export function mount(el, ctx, params = {}) {
       const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
       older.append(
         h('h2', { class: 'gu-setting-label' }, 'The backup made before students'),
-        h('p', { class: 'gu-help' }, hx('When this version first opened, it kept a copy of her progress as it was, before a second student could be added. Nothing was lost; this copy is only in case. Save it as a file to keep it.')),
+        h('p', { class: 'gu-help' }, "When this version first opened, it kept a copy of the progress as it was, before a second student could be added. Nothing was lost; this copy is only in case. Save it as a file to keep it."),
         h('button', { type: 'button', class: 'gu-button', onClick: () => {
           lock.run(async () => {
             downloadText(el, urls, text, PRE_STUDENTS_FILE_NAME);
@@ -111,7 +111,7 @@ export function mount(el, ctx, params = {}) {
     readSafetyCopy(ctx).then((copy) => {
     if (!copy) { undo.hidden = true; return; }
     const ask = h('div', { class: 'gu-confirm gu-undo-confirm', hidden: true },
-      h('p', {}, hx('Put back the progress from before the last restore? It replaces her progress, the settings (including the grown-up PIN) and the recordings here with the ones in the copy. What is here now is kept in its place.')),
+      h('p', {}, childWords(ctx, { always: true })("Put back the progress from before the last restore? It replaces your child's progress, the settings (including the grown-up PIN) and the recordings here with the ones in the copy. What is here now is kept in its place.")),
       h('div', { class: 'gu-row gu-wrap' },
         h('button', { type: 'button', class: 'gu-button gu-primary', onClick: () => {
           lock.run(async () => {
@@ -120,7 +120,7 @@ export function mount(el, ctx, params = {}) {
             const fresh = await readSafetyCopy(ctx);
             if (!fresh) { message.textContent = 'The copy is no longer here, so nothing was changed.'; return; }
             const result = await applyRestore(ctx, fresh.target, fresh.text);
-            message.textContent = result.ok ? hx(PUT_BACK) : result.reason;
+            message.textContent = result.ok ? cw(PUT_BACK) : result.reason;
             if (result.ok) { refreshHeader(); drawUndo(); }
           }).catch((err) => {
             console.error('The safety copy could not be put back', err);
@@ -140,14 +140,14 @@ export function mount(el, ctx, params = {}) {
   drawUndo();
 
   body.append(...[
-    ...backupIntro(ctx.flavour ?? FLAVOUR).map((line) => h('p', {}, hx(line))),
+    ...backupIntro(ctx.flavour ?? FLAVOUR).map((line) => h('p', {}, cw(line))),
     h('div', { class: 'gu-row gu-wrap gu-backup-main' },
       h('button', { type: 'button', class: 'gu-button gu-primary gu-big', onClick: () => { save().catch((err) => console.error(err)); } }, 'Save a backup'),
       restoring.nodes[0]),
     exportMessage,
     h('section', { class: 'gu-setting' },
       h('h2', { class: 'gu-setting-label' }, students.length > 1 && name ? `Save ${name}'s backup file` : 'Save a backup'),
-      h('p', { class: 'gu-help' }, hx('One .json file with her progress, the settings, the color-in pages and your recordings. It records the day it was saved; her name is never in the file name.'))),
+      h('p', { class: 'gu-help' }, cw("One .json file with your child's progress, the settings, the color-in pages and your recordings. It records the day it was saved; your child's name is never in the file name."))),
     base ? h('section', { class: 'gu-setting', 'data-setting': 'device-backup' },
       h('h2', { class: 'gu-setting-label' }, 'Save everything on this device'),
       h('p', { class: 'gu-help' }, 'One .json file with every student on this device, the settings and your recordings. Restoring it replaces every student on the device it is restored on.'),

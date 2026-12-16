@@ -1,7 +1,8 @@
 import { h } from '../../core/dom.js';
 import { TINTS } from '../../core/stage.js';
 import { LESSONS } from '../../curriculum/lessons.js';
-import { HEROES, heroOf, heroWords, withHero } from '../../profile/hero.js';
+import { HEROES, heroOf, withHero } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { MIX_IT_UP, normalizeSettings } from '../../profile/settings.js';
 import { BREAK_STYLES } from '../break.js';
 import { askGrownUp, checkPin, cornerFrame, hashPin, hasSoundCheck, isValidPin } from './gate.js';
@@ -11,28 +12,28 @@ import { closeAdultGate } from '../../ui/adult-gate.js';
 
 
 export const SETTING_HELP = Object.freeze({
-  taughtUpTo: { label: 'Her lesson',
-    help: "The UFLI lesson she is on. Everything she reads or spells uses only patterns up to this lesson. Her tutor can move it here at any time; each move asks first, and is kept as \"set by you\" beside the game's own moves. With Move up automatically on, the game also moves her up, one UFLI lesson at a time, after a session she does well in. Moving her up here brings the heart words of each new lesson onto her heart word list (Skills > Heart words) as learning, the same as when the game moves her: the game teaches them, and a word becomes known once she reads it well. Moving her back hides later words from her sessions; her progress on them is kept for when she moves up again. Her rewards and history always stay." },
+  taughtUpTo: { label: "Your child's lesson",
+    help: "The UFLI lesson your child is on. Everything your child reads or spells uses only patterns up to this lesson. Your child's tutor can move it here at any time; each move asks first, and is kept as \"set by you\" beside the game's own moves. With Move up automatically on, the game also moves up by itself, one UFLI lesson at a time, after a session that goes well. Moving up here brings the heart words of each new lesson onto the heart word list (Skills > Heart words) as learning, the same as when the game moves up: the game teaches them, and a word becomes known once your child reads it well. Moving back hides later words from the sessions; the progress on them is kept for when the lesson moves up again. Rewards and history always stay." },
   autoMoveUp: { label: 'Move up automatically',
-    help: "When she finishes a session with 85% or better, once she has met some of her current UFLI lesson's own words, the game moves her to the next UFLI lesson. The score counts only answers the game can mark, at least 10 of them: the ones she checks herself are left out, and each Pass counts as a miss. There is no daily limit: a good Play more session moves her too. Anything she missed or passed in that session comes back early in her next sessions until she gets it right. Heart words from a lesson the game moves her into are taught as learning words, not marked known. If you move her lesson back while this is on, her next good session moves her up again: turn this off to keep her where you set her." },
+    help: "When your child finishes a session with 85% or better, once some of the current UFLI lesson's own words have come up, the game moves to the next UFLI lesson. The score counts only answers the game can mark, at least 10 of them: self-checked answers are left out, and each Pass counts as a miss. There is no daily limit: a good Play more session moves up too. Anything missed or passed in that session comes back early in the next sessions until your child gets it right. Heart words from a lesson the game moves into are taught as learning words, not marked known. If you move the lesson back while this is on, the next good session moves it up again: turn this off to keep the lesson where you set it." },
   sessionMinutes: { label: 'Session length',
     help: "About how long a day's adventure lasts, in active minutes, with short movement breaks between rounds." },
-  copilot: { label: 'A grown-up helper plays with her',
-    help: "Whether a grown-up usually sits with her. On: you judge her reading with ✓ Yes, ↻ Try again or 🔊 Help. Off: she hears the word or sound said and checks herself, and those moments aren't scored. She can switch it at the start of each session." },
+  copilot: { label: 'A grown-up helper plays along',
+    help: "Whether a grown-up usually sits with your child. On: you judge the reading with ✓ Yes, ↻ Try again or 🔊 Help. Off: your child hears the word or sound said and self-checks, and those moments aren't scored. Your child can switch it at the start of each session." },
   sShContrast: { label: 's and sh contrasts',
     help: "On: 's' and 'sh' are put side by side as choices: listening pairs from lesson 45 (sip or ship?), sound cards, letter tiles and word chains. Off: 'sh' words are still read and spelled, but 's' is never put beside 'sh' as a choice." },
   ieEmphasis: { label: 'Extra short i and short e practice',
     help: 'Adds i/e listening pairs (pig/peg, sit/set) and picks words with short i or e more often.' },
   endingPairs: { label: 'Ending sound pairs',
-    help: 'Listening pairs that differ only in the last sound, such as bus or but, kiss or kit, back or bat. A pair comes when it is new to her or due for review, and only once her tutor has taught both words.' },
+    help: 'Listening pairs that differ only in the last sound, such as bus or but, kiss or kit, back or bat. A pair comes when it is new or due for review, and only once your child\'s tutor has taught both words.' },
   wordsAlone: { label: 'Words alone after the story',
-    help: 'Right after story time, 3 or 4 short words from the page she just read, each on its own card with no picture and no sentence, to read the way her tutor shows single words. The sound cards give up as many places, so the lesson does not grow longer.' },
+    help: 'Right after story time, 3 or 4 short words from the page just read, each on its own card with no picture and no sentence, to read the way a tutor shows single words. The sound cards give up as many places, so the lesson does not grow longer.' },
   writeIt: { label: 'Write it after a missed word',
-    help: 'Now and then, at most twice a lesson, after a word she missed: the word shows large, she taps each sound as it plays, then writes it on the screen pad or on paper, chalkboard or sand, and flips to compare. She checks it herself. It is never scored and never comes during a break.' },
+    help: 'Now and then, at most twice a lesson, after a missed word: the word shows large, your child taps each sound as it plays, then writes it on the screen pad or on paper, chalkboard or sand, and flips to compare. Your child checks it, alone. It is never scored and never comes during a break.' },
   newWordPace: { label: 'New-word pace',
-    help: "How many new words come into each session. Steady is the usual pace. Gentle brings fewer, for a child who likes more practice first. Quick brings more, and more again in a big lesson, for a child racing ahead; with \"Play more\" at the end of a session she can play several sessions a day, each with its own new words. Every pace uses only the lessons taught up to the one she is on: when she has met them all, she practices them until the lesson moves on." },
+    help: "How many new words come into each session. Steady is the usual pace. Gentle brings fewer, for a child who likes more practice first. Quick brings more, and more again in a big lesson, for a child racing ahead; with \"Play more\" at the end of a session your child can play several sessions a day, each with its own new words. Every pace uses only the lessons taught up to the current one: once they have all come up, they are practiced until the lesson moves on." },
   cardRoutine: { label: 'Sound card routine',
-    help: "How she answers a sound card, to match her tutor's drill. \"Letter name, key word, sound\" is used only for cards with a key word (set them in Skills > Sounds); other cards stay sound only." },
+    help: "How your child answers a sound card, to match the tutor's drill. \"Letter name, key word, sound\" is used only for cards with a key word (set them in Skills > Sounds); other cards stay sound only." },
   breakStyle: { label: 'Movement break style',
     help: 'The kind of 30–60 second movement break between rounds. Mix it up plays all five in turn, so none comes back until the others have had a go. Pick one to play only that.' },
   textSpacing: { label: 'Text spacing',
@@ -44,9 +45,9 @@ export const SETTING_HELP = Object.freeze({
   pin: { label: 'Grown-up PIN',
     help: "The PIN that opens this corner (4 to 8 digits). If you forget it, tap \"Forgot your PIN?\" on the gate and answer a grown-up's sum, then choose a new PIN here. Changing the PIN asks the sum too." },
   printWords: { label: '"Words I can read" strip',
-    help: 'A printed coloring page has a line along the bottom with up to 4 words she built that day, like "Words I can read: mop • net • bell". Turn it off to print the page alone.' },
+    help: 'A printed coloring page has a line along the bottom with up to 4 words your child built that day, like "Words I can read: mop • net • bell". Turn it off to print the page alone.' },
   flash: { label: "Kitty's blink game",
-    help: "On: at the end of story time on a reread day (every 5th lesson), with you beside her, a word she already reads well shows, then fades. She can peek again as often as she likes, and there is never a limit on answering; the word always comes back with its sound. It opens only when she has 20 words she reads well and high accuracy over her last 5 sessions, so it may not appear for a while. The research suggests this only as an option once accuracy is secure, and found no study of it as training; rereads are what build fluency. If she dislikes it, turn it off: nothing is lost." },
+    help: "On: at the end of story time on a reread day (every 5th lesson), with you alongside, a word your child already reads well shows, then fades. Your child can peek again as often as needed, and there is never a limit on answering; the word always comes back with its sound. It opens only once your child reads 20 words well, with high accuracy over the last 5 sessions, so it may not appear for a while. The research suggests this only as an option once accuracy is secure, and found no study of it as training; rereads are what build fluency. If your child dislikes it, turn it off: nothing is lost." },
   tipsSeen: { label: 'Grown-up tips',
     help: 'Directions meant for you (when to judge, waiting before you help, when to start timing) are never spoken aloud. Each shows once, in a small box, the first time it is needed, and goes after your first tap. Press the button to see them all once more.' },
 });
@@ -89,7 +90,7 @@ export async function checkPinChange({ current, next, again, hash, viaSum }) {
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'settings');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
 
   const status = h('p', { class: 'gu-saved', role: 'status', 'aria-live': 'polite' });
   const say = (text) => { status.textContent = text; };
@@ -108,12 +109,12 @@ export function mount(el, ctx, params = {}) {
   };
 
   const row = (key, ...control) => h('section', { class: 'gu-setting', 'data-setting': key },
-    h('h2', { class: 'gu-setting-label' }, hx(SETTING_HELP[key].label)),
-    h('p', { class: 'gu-help' }, hx(SETTING_HELP[key].help)),
+    h('h2', { class: 'gu-setting-label' }, cw(SETTING_HELP[key].label)),
+    h('p', { class: 'gu-help' }, cw(SETTING_HELP[key].help)),
     ...control);
 
   const segmented = (key) => {
-    const group = h('div', { class: 'gu-segmented', role: 'group', 'aria-label': hx(SETTING_HELP[key].label) });
+    const group = h('div', { class: 'gu-segmented', role: 'group', 'aria-label': cw(SETTING_HELP[key].label) });
     const draw = () => group.replaceChildren(...CHOICES[key].map(([value, label]) => h('button', {
       type: 'button', class: 'gu-choice', 'aria-pressed': String(ctx.settings[key] === value),
       onClick: () => { change(key, value); draw(); },
@@ -169,14 +170,14 @@ export function mount(el, ctx, params = {}) {
     save();
   } },
   h('div', { class: 'gu-row gu-wrap' },
-    nameField(hx("Her princess's name"), 'gu-name-princess', ctx.profile.princessName ?? ''),
-    nameField(hx("Her kitten's name"), 'gu-name-kitten', ctx.profile.kittenName ?? '')),
+    nameField("Your child's name", 'gu-name-princess', ctx.profile.princessName ?? ''),
+    nameField(cw("The kitten's name"), 'gu-name-kitten', ctx.profile.kittenName ?? '')),
   h('button', { type: 'submit', class: 'gu-button' }, 'Save names'),
   nameMessage);
 
   body.append(
     status,
-    h('p', { class: 'gu-hint' }, hx('Her lesson and Move up automatically are on Level.')),
+    h('p', { class: 'gu-hint' }, cw("Your child's lesson and Move up automatically are on Level.")),
     row('sessionMinutes', segmented('sessionMinutes')),
     row('newWordPace', segmented('newWordPace')),
     row('copilot', segmented('copilot')),
@@ -195,11 +196,11 @@ export function mount(el, ctx, params = {}) {
     row('pin', pinForm),
     h('section', { class: 'gu-setting', 'data-setting': 'names' },
       h('h2', { class: 'gu-setting-label' }, 'Names'),
-      h('p', { class: 'gu-help' }, hx(hasSoundCheck(ctx) ? 'Her princess and her kitten, as she sees them in the game. To have the narrator say them, record them in Sound check.' : 'Her princess and her kitten, as she sees them in the game.')),
+      h('p', { class: 'gu-help' }, cw(hasSoundCheck(ctx) ? 'The names your child sees in the game, for the hero and the kitten. To have the narrator say them, record them in Sound check.' : 'The names your child sees in the game, for the hero and the kitten.')),
       h('div', { 'data-setting': 'hero' },
         h('p', { class: 'gu-label' }, 'The hero'),
         heroChoices,
-        h('p', { class: 'gu-help' }, hx('The hero she sees, and the word the narrator uses. Coloring pages she has already earned keep their pictures.'))),
+        h('p', { class: 'gu-help' }, cw('The hero your child sees, and the word the narrator uses. Coloring pages already earned keep their pictures.'))),
       nameForm),
     startOverSection(ctx));
   return () => { closeAdultGate(); };

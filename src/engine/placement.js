@@ -83,7 +83,7 @@ export { isPlacement } from './quest-results.js';
 
 export function confirmNew(profile, settings, lesson, { check = null, day = 0 } = {}) {
   const n = clampTaughtUpTo(lesson);
-  const { assessFirst, assessFrom, ...rest } = (profile);
+  const { assessFirst, assessFrom, levelPending, ...rest } = (profile);
   return { profile: (withTaughtLessons(withHeartCheck({ ...rest, startLesson: n, instant: { ...(rest.instant ?? {}) } }, check, n, day), n)), settings: { ...settings, taughtUpTo: n } };
 }
 

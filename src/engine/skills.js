@@ -185,8 +185,8 @@ export function skillRows({ profile, states, content, day }) {
       const before = known.filter((w) => howOf(w) === 'before').length;
       const sampled = known.filter((w) => howOf(w) === 'sampled').length;
       yourMark = `${tutor} marked known by the tutor.`;
-      if (waiting > 0) notes.push(`${waiting} on her list not practised yet: the word charm teaches them, one or two a session.`);
-      if (sampled > 0) notes.push(`${sampled} known from the Assessment without being asked (she read nearly all of its heart words right).`);
+      if (waiting > 0) notes.push(`${waiting} on the list not practised yet: the word charm teaches them, one or two a session.`);
+      if (sampled > 0) notes.push(`${sampled} known from the Assessment without being asked (nearly all of its heart words were read right).`);
       if (before > 0) notes.push(`${before} known before this update (marked by hand, not tested).`);
     }
     if (id === 'letters') {
@@ -198,9 +198,9 @@ export function skillRows({ profile, states, content, day }) {
     }
     if (id === 'spelling' && Number.isInteger(profile?.spellTier)) notes.push(`Spelling tier ${profile.spellTier} of 4.`);
     if (id === 'story') {
-      notes.push('Sentences count only when a grown-up was beside her to judge them.');
+      notes.push('Sentences count only when a grown-up was alongside to judge them.');
       const readStories = (Array.isArray(profile?.rereads) && profile.rereads.length > 0) || (Array.isArray(profile?.sessions) && profile.sessions.length > 0);
-      if (readStories) playText = 'Stories read; no sentence judged yet (a grown-up beside her judges them).';
+      if (readStories) playText = 'Stories read; no sentence judged yet (a grown-up alongside judges them).';
     }
     const show = id === 'heart' ? shownHeart : ( x) => x;
     return {

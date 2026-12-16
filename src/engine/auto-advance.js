@@ -81,6 +81,14 @@ export function withGrownupMove(profile, settings, to, day) {
   return { profile: { ...logged, moves, pointerLog }, settings: { ...settings, taughtUpTo: to }, move };
 }
 
+export function withFirstLevel(profile, settings, to, day) {
+  if (!Number.isInteger(to) || to < 1 || to > LAST_LESSON) return { profile, settings, move: null };
+  const { levelPending, ...rest } = (profile);
+  const taught = withTaughtLessons({ ...rest, startLesson: to }, to);
+  const pointerLog = Number.isFinite(day) ? [{ day, lesson: to }] : taught.pointerLog;
+  return { profile: { ...taught, ...(pointerLog ? { pointerLog } : {}) }, settings: { ...settings, taughtUpTo: to }, move: null };
+}
+
 export function atMoveUpCap(settings, content) {
   const top = lastTeachableLesson(content);
   return settings.autoMoveUp !== false && top > 0 && settings.taughtUpTo >= top ? top : null;

@@ -1,14 +1,14 @@
 import { h } from '../core/dom.js';
 import { holdForUndo, wait } from '../activities/cards.js';
 import { HEART_CHECK_MS, shownHeart } from '../engine/heart-words.js';
-import { heroOf, heroWords } from '../profile/hero.js';
+import { childName, childWords } from '../ui/child-words.js';
 import { copilotBanner, setUndo } from '../ui/components.js';
 import { MIX_VOICE } from './assessment-mix.js';
 
 
 const ADVANCE_MS = 300;
 
-export const HEART_HELP = 'Heart words: words she reads by sight. One mark per word: ✓ when she reads it right without help; Try again or Help when she does not yet. A word she misses is taught in her sessions.';
+export const HEART_HELP = 'Heart words: words read by sight. One mark per word: ✓ when your child reads it right without help; Try again or Help when not yet. A missed word is taught in the sessions.';
 
 const shown = shownHeart;
 
@@ -37,8 +37,8 @@ export async function askHeartWords(view, words, { open = () => true, clock }) {
     waiting();
     give({ undo: true });
   });
-  const hx = heroWords(view.ctx);
-  const banner = copilotBanner({ onYes: () => mark(true, false), onAgain: () => mark(false, false), onHelp: () => mark(false, true), onUndo: undo, helpText: hx(HEART_HELP), hero: heroOf(view.ctx?.profile) });
+  const cw = childWords(view.ctx);
+  const banner = copilotBanner({ onYes: () => mark(true, false), onAgain: () => mark(false, false), onHelp: () => mark(false, true), onUndo: undo, helpText: cw(HEART_HELP), name: childName(view.ctx?.profile) });
   banner.classList.add('waiting');
   let introduced = false;
   const ask = async (w) => {

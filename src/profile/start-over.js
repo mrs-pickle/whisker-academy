@@ -33,6 +33,7 @@ export const PROFILE_FATES = Object.freeze({
   flashMs: 'reset',
   assessFirst: 'reset',
   assessFrom: 'reset',
+  levelPending: 'keep',
   placements: 'reset',
   pointerLog: 'keep',
   moves: 'keep',

@@ -1,6 +1,6 @@
 import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { cornerFrame, hasSoundCheck } from './gate.js';
 import { backToSkills, playBlock, rowsFor } from './skills.js';
 
@@ -26,7 +26,7 @@ export const keywordNote = (keyword, audio, soundCheck = true) => (keyword && !a
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'deck');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
 
   const status = h('p', { class: 'gu-saved', role: 'status', 'aria-live': 'polite' });
   const lock = createLock();
@@ -80,9 +80,9 @@ export function mount(el, ctx, params = {}) {
   const played = rowsFor(ctx).find((r) => r.id === 'sounds');
   body.append(
     backToSkills(ctx),
-    ...(played ? [playBlock(played, hx)] : []),
+    ...(played ? [playBlock(played, cw)] : []),
     h('h2', { class: 'gu-subtitle' }, 'Your mark'),
-    h('p', {}, hx('Mark each sound card as her tutor sees it. Your mark only chooses what comes up more often in the sound-card drill. Marking a card "Knows it" never unlocks words; her lesson in Settings > Level does that.')),
+    h('p', {}, cw("Mark each sound card as your child's tutor sees it. Your mark only chooses what comes up more often in the sound-card drill. Marking a card \"Knows it\" never unlocks words; the lesson in Settings > Level does that.")),
     h('p', { class: 'gu-hint' }, 'Key words are optional, and used only when More settings has the "Letter name, key word, sound" routine.'),
     status,
     h('div', { class: 'gu-deck' }, ctx.profile.deck.map(row)));

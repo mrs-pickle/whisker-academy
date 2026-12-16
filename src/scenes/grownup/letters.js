@@ -1,6 +1,6 @@
 import { h } from '../../core/dom.js';
 import { setLetterMark, sheetLetters } from '../../engine/letters.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { esc, FONT_URL, printHtml } from '../../ui/print-pages.js';
 import { cornerFrame } from './gate.js';
 import { backToSkills, playBlock, rowsFor } from './skills.js';
@@ -63,7 +63,7 @@ export function letterSheetDocument(letters, { fontUrl = FONT_URL } = {}) {
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'letters');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
   const letters = (ctx.content?.letters ?? []);
   const status = h('p', { class: 'gu-saved', role: 'status', 'aria-live': 'polite' });
 
@@ -114,10 +114,10 @@ export function mount(el, ctx, params = {}) {
   const played = rowsFor(ctx).find((r) => r.id === 'letters');
   body.append(
     backToSkills(ctx),
-    ...(played ? [playBlock(played, hx)] : []),
+    ...(played ? [playBlock(played, cw)] : []),
     h('h2', { class: 'gu-subtitle' }, 'Your mark'),
-    h('p', {}, hx('Watch her write the alphabet once, and mark what is already right. It skips those.')),
-    h('p', { class: 'gu-hint' }, hx('Fine letters never come up in the pencil round. Judge only where she starts and which way she goes.')),
+    h('p', {}, cw('Watch your child write the alphabet once, and mark what is already right. It skips those.')),
+    h('p', { class: 'gu-hint' }, cw('Fine letters never come up in the pencil round. Judge only where each letter starts and which way it goes.')),
     h('div', { class: 'gu-actions' }, h('button', { type: 'button', class: 'gu-button', onClick: print }, 'Print a sheet of this week\'s letters')),
     sheetStatus,
     status,

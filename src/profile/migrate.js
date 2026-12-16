@@ -28,7 +28,7 @@ export async function migrateToStudents(base, { day = () => null } = {}) {
   try {
     await base.set(PRE_STUDENTS_BACKUP_KEY, await exportBackup(base));
   } catch (err) {
-    console.error('The automatic backup before students could not be made; moving her progress anyway', err);
+    console.error('The automatic backup before students could not be made; moving the progress anyway', err);
   }
 
   const prefix = studentPrefix(FIRST_STUDENT);

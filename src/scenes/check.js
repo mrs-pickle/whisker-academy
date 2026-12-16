@@ -14,7 +14,7 @@ import { createActiveClock, libraryForTheDay, partsForTheDay } from './session.j
 
 export const LEAVE_CHECK = 'Leave? It starts again next time.';
 const CHECK_HELP = `${COPILOT_HELP} Today: one mark per word (Try again means not yet). A line stops after 3 misses; Help counts as a miss.`;
-export const STORY_VOICE_NOTE = "Say \"your best story voice\", never \"fast\". She reads to the end; Stop ends it without a timing.";
+export const STORY_VOICE_NOTE = "Say \"your best story voice\", never \"fast\". Your child reads to the end; Stop ends it without a timing.";
 const VOICE = Object.freeze({
   welcome: 'v.check.welcome',
   lines: { real: 'v.entrance.real', nonsense: 'v.entrance.nonsense', next: 'v.entrance.next' },

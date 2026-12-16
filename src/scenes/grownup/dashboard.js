@@ -4,7 +4,7 @@ import { createLock } from '../../core/lock.js';
 import { shownHeart } from '../../engine/heart-words.js';
 import { accuracyBySession, masteredByUnit, minutesByWeek, newWordsRead, pointerOverTime, rereadSpeeds } from '../../engine/dashboard.js';
 import { lessonLines, nextLines, todaySummary } from '../../engine/today.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { readSaved } from '../../profile/saved.js';
 import { barGraph, lineGraph } from '../../ui/graphs.js';
 import { cornerFrame } from './gate.js';
@@ -22,9 +22,9 @@ const pct = (v) => `${Math.round(v * 100)}%`;
 
 export const SMALL_GRAPHS = Object.freeze(['minutes', 'accuracy', 'pointer']);
 
-export const EMPTY_LINE = "After her first session you'll see her progress here.";
+export const EMPTY_LINE = "After your child's first session you'll see the progress here.";
 
-export function dashboardGraphs({ profile, states, content, day, hx = (text) => text }) {
+export function dashboardGraphs({ profile, states, content, day, cw = (text) => text }) {
   const weeks = minutesByWeek(profile, day);
   const accuracy = accuracyBySession(profile);
   const units = masteredByUnit(states, content);
@@ -35,7 +35,7 @@ export function dashboardGraphs({ profile, states, content, day, hx = (text) => 
   const graphs = [
     {
       id: 'minutes', title: 'Minutes per week',
-      note: hx('Active minutes in each of the last 8 weeks, by the week\'s Sunday. A day she left part-way is the lighter part of its bar.'),
+      note: cw('Active minutes in each of the last 8 weeks, by the week\'s Sunday. A day your child left part-way is the lighter part of its bar.'),
       legend: ([['graph-a', 'Played to the end'], ['graph-a-light', 'Part-played']]),
       svg: anyMinutes ? barGraph(weeks.map((w) => ({
         label: shortDate(w.week),
@@ -47,7 +47,7 @@ export function dashboardGraphs({ profile, states, content, day, hx = (text) => 
     },
     {
       id: 'accuracy', title: 'Accuracy per session',
-      note: hx('The share of answers right in each of her latest sessions. A day she practiced with nothing to score (only passes or self-checks) shows as a light band: a practice day, not 0.'),
+      note: cw('The share of answers right in each of the latest sessions. A day your child practiced with nothing to score (only passes or self-checks) shows as a light band: a practice day, not 0.'),
       ...(accuracy.some((a) => a.accuracy === null) ? { legend: ([['graph-practice', 'Practice day, nothing to score']]) } : {}),
       svg: accuracy.some((a) => a.accuracy !== null) ? lineGraph(accuracy.map((a) => ({
         label: shortDate(a.day), value: a.accuracy, tip: `${shortDate(a.day)}: ${a.accuracy === null ? 'a practice day, with nothing to score' : `${pct(a.accuracy)} right`}`,
@@ -55,7 +55,7 @@ export function dashboardGraphs({ profile, states, content, day, hx = (text) => 
     },
     {
       id: 'mastered', title: 'Words mastered, by unit',
-      note: hx('Of the words in each unit, how many she has mastered in practice (the dark part of the bar). Each bar is labelled with its lessons; point at it for the name of its unit.'),
+      note: cw('Of the words in each unit, how many your child has mastered in practice (the dark part of the bar). Each bar is labelled with its lessons; point at it for the name of its unit.'),
       legend: ([['graph-a', 'Mastered'], ['graph-a-light', 'Not yet']]),
       svg: units.some((u) => u.mastered > 0) ? barGraph(units.map((u) => ({
         label: u.from === u.to ? String(u.from) : `${u.from}–${u.to}`,
@@ -67,7 +67,7 @@ export function dashboardGraphs({ profile, states, content, day, hx = (text) => 
     },
     {
       id: 'new-words', title: 'New words read',
-      note: hx('Real words read right in the Entrance Quest (the baseline) and each monthly check. Anchor words are the baseline\'s kind of word; new words are ones she has not practiced.'),
+      note: cw('Real words read right in the Entrance Quest (the baseline) and each monthly check. Anchor words are the baseline\'s kind of word; new words are ones your child has not practiced.'),
       legend: ([['graph-a', 'Anchor words'], ['graph-b', 'New words']]),
       svg: fresh.length > 0 ? barGraph(fresh.map((c) => ({
         label: c.label,
@@ -79,7 +79,7 @@ export function dashboardGraphs({ profile, states, content, day, hx = (text) => 
     },
     {
       id: 'rereads', title: 'Reread speed (practiced text)',
-      note: hx('Words per minute when she rereads a story page she has read before, timed by the grown-up helper. Practiced text reads faster than new text; this is not the check\'s speed.'),
+      note: cw('Words per minute when your child rereads a story page read before, timed by the grown-up helper. Practiced text reads faster than new text; this is not the check\'s speed.'),
       svg: rereads.length > 0 ? lineGraph(rereads.map((r) => ({ label: shortDate(r.day), value: r.wpm, tip: `${shortDate(r.day)}: ${Math.round(r.wpm)} words a minute, practiced text` })),
         { title: 'Reread speed, practiced text, words per minute' }) : null,
     },
@@ -90,7 +90,7 @@ export function dashboardGraphs({ profile, states, content, day, hx = (text) => 
     if ((high - low) % 2 === 1) high += 1;
     graphs.push({
       id: 'pointer', title: 'Lesson over time',
-      note: hx('Her lesson, from the day each change was saved.'),
+      note: cw("Your child's lesson, from the day each change was saved."),
       svg: lineGraph(pointer.map((p) => ({ label: shortDate(p.day), value: p.lesson, tip: `${shortDate(p.day)}: lesson ${p.lesson}` })),
         { min: low, max: high, step: true, title: 'Lesson over time' }),
     });
@@ -101,7 +101,7 @@ export function dashboardGraphs({ profile, states, content, day, hx = (text) => 
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'dashboard');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
   const lock = createLock();
   const go = (name, p) => { lock.run(() => ctx.router.go(name, p)).catch((err) => console.warn(`The corner could not open "${name}"`, err)); };
   const students = typeof ctx.store?.students === 'function' ? ctx.store.students() : [];
@@ -125,13 +125,24 @@ export function mount(el, ctx, params = {}) {
   const t = todaySummary({ profile: ctx.profile, settings: ctx.settings, content: ctx.content, day });
 
   const allMoves = moveLines(ctx.profile);
-  const lesson = h('section', { class: 'gu-setting gu-today-lesson', 'data-today': 'lesson' },
+  const takeAssessment = () => go('assessment');
+  const pendingLesson = ctx.profile?.levelPending === true ? h('section', { class: 'gu-setting gu-today-lesson gu-today-pending', 'data-today': 'lesson' },
+    h('p', { class: 'gu-today-big' }, cw("Your child's lesson is not set yet")),
+    h('p', { class: 'gu-today-line' }, cw('Your child can play once you choose the lesson taught so far, or after the Assessment (5 to 10 minutes, with you alongside), which finds it for you.')),
+    h('div', { class: 'gu-row gu-wrap' },
+      h('button', { type: 'button', class: 'gu-button gu-primary gu-take-assessment', onClick: takeAssessment }, 'Do the Assessment (recommended)'),
+      h('button', { type: 'button', class: 'gu-button gu-choose-lesson', onClick: () => go('grownup/level', { unlocked: true }) }, cw("Choose your child's lesson")))) : null;
+  const neverAssessed = !pendingLesson && !(Array.isArray(ctx.profile?.placements) && ctx.profile.placements.length > 0);
+  const suggestion = neverAssessed ? h('section', { class: 'gu-setting gu-today-assess', 'data-today': 'assessment' },
+    h('p', { class: 'gu-today-line' }, cw("Your child hasn't taken the Assessment yet. It takes 5 to 10 minutes with you sitting alongside, and suggests the lesson that fits now; you keep the lesson or change it.")),
+    h('button', { type: 'button', class: 'gu-button gu-take-assessment', onClick: takeAssessment }, 'Take the Assessment')) : null;
+  const lesson = pendingLesson ?? h('section', { class: 'gu-setting gu-today-lesson', 'data-today': 'lesson' },
     h('p', { class: 'gu-today-big' }, `Lesson ${t.lesson} of ${t.of}`),
     t.concept ? h('p', { class: 'gu-today-concept' }, t.concept) : null,
     h('div', { class: 'gu-today-bar', role: 'progressbar', 'aria-label': `Lesson ${t.lesson} of ${t.of}`,
       'aria-valuemin': '1', 'aria-valuemax': String(t.of), 'aria-valuenow': String(t.lesson) },
     h('span', { class: 'gu-today-fill', style: { width: `${Math.round(t.share * 100)}%` } })),
-    lessonLines(t).map((line) => h('p', { class: 'gu-today-line' }, hx(line))),
+    lessonLines(t).map((line) => h('p', { class: 'gu-today-line' }, cw(line))),
     allMoves.length < 2 ? null : h('details', { class: 'gu-today-moves' },
       h('summary', {}, 'Every move'),
       h('ul', { class: 'gu-list gu-moves' }, allMoves.map((line) => h('li', {}, line)))),
@@ -144,7 +155,7 @@ export function mount(el, ctx, params = {}) {
     tile('week', 'This week',
       h('p', {}, sessions(t.week.sessions)),
       h('p', {}, minutes(t.week.minutes)),
-      t.week.passOnly > 0 ? h('p', { class: 'gu-hint' }, hx(`${t.week.passOnly} with nothing to score (only passes or self-checks): still a day she practiced.`)) : null,
+      t.week.passOnly > 0 ? h('p', { class: 'gu-hint' }, cw(`${t.week.passOnly} with nothing to score (only passes or self-checks): still a day your child practiced.`)) : null,
       h('p', { class: 'gu-hint' }, 'Since Sunday.')),
     tile('accuracy', 'Accuracy',
       h('p', {}, `Last session: ${t.accuracy.last === null ? 'nothing to score' : pct(t.accuracy.last)}`),
@@ -161,23 +172,23 @@ export function mount(el, ctx, params = {}) {
   const next = h('section', { class: 'gu-setting gu-today-next', 'data-today': 'next' },
     h('h2', { class: 'gu-setting-label' }, 'Next step'),
     h('ul', { class: 'gu-list gu-next' },
-      nextLines(t).map((line) => h('li', {}, hx(line))),
+      nextLines(t).map((line) => h('li', {}, cw(line))),
       t.next.checkReady ? h('li', { class: 'gu-check-ready' },
         h('p', { class: 'gu-note' }, 'Monthly check is ready'),
-        h('p', { class: 'gu-hint' }, hx('She hears it as "Read to Kitty": about 10 minutes, with you beside her to mark each word. Nothing is lost by waiting.')),
+        h('p', { class: 'gu-hint' }, cw('Your child hears it as "Read to Kitty": about 10 minutes, with you alongside to mark each word. Nothing is lost by waiting.')),
         h('button', { type: 'button', class: 'gu-button gu-primary gu-check-start', onClick: () => {
           if (!ctx.settings?.copilot) {
-            checkMessage.textContent = hx('Turn on "A grown-up helper plays with her" in More settings first: you mark each word as she reads.');
+            checkMessage.textContent = cw('Turn on "A grown-up helper plays along" in More settings first: you mark each word as your child reads.');
             return;
           }
           go('check');
         } }, 'Start'),
         checkMessage) : null,
       t.next.learning.length === 0 ? null : h('li', { class: 'gu-next-heart' },
-        `${hx('Heart words being taught:')} ${t.next.learning.map(shownHeart).join(', ')}. `,
+        `${cw('Heart words being taught:')} ${t.next.learning.map(shownHeart).join(', ')}. `,
         h('button', { type: 'button', class: 'gu-button gu-small', onClick: () => go('grownup/instant', { unlocked: true }) }, 'See them'))));
 
-  const graphs = dashboardGraphs({ profile: ctx.profile, states: ctx.states, content: ctx.content, day, hx });
+  const graphs = dashboardGraphs({ profile: ctx.profile, states: ctx.states, content: ctx.content, day, cw });
   const graphBox = (g) => h('section', { class: 'gu-setting gu-graph', 'data-graph': g.id },
     h('h2', { class: 'gu-setting-label' }, g.title),
     h('p', { class: 'gu-help' }, g.note),
@@ -191,16 +202,17 @@ export function mount(el, ctx, params = {}) {
   body.append(
     switcher,
     lesson,
-    ...(t.anySessions ? [
+    ...(suggestion ? [suggestion] : []),
+    ...(pendingLesson ? [] : t.anySessions ? [
       tiles,
       next,
       h('div', { class: 'gu-today-graphs' }, small.map(graphBox)),
       more.length === 0 ? null : h('details', { class: 'gu-more-graphs' }, h('summary', {}, 'More graphs'), more.map(graphBox)),
     ] : [
-      h('p', { class: 'gu-empty gu-today-empty' }, hx(EMPTY_LINE)),
+      h('p', { class: 'gu-empty gu-today-empty' }, cw(EMPTY_LINE)),
       t.next.checkReady || t.next.learning.length > 0 ? next : null,
     ]).filter((node) => node !== null),
-    h('p', { class: 'gu-hint' }, hx('Only grown-ups see this page; nothing on it reaches her screen or her pages.')));
+    h('p', { class: 'gu-hint' }, cw("Only grown-ups see this page; nothing on it reaches your child's screen or pages.")));
   return () => {};
 }
 

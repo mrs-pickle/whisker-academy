@@ -84,7 +84,7 @@ export function lessonLines(t) {
     : `Started at Lesson ${tested.lesson}${tested.day === null ? '' : `; Entrance Quest on ${dateOf(tested.day)}`}${now}`;
   const sinceWords = tested.kind === 'assessment' ? 'since testing' : 'since the start';
   const lines = [where];
-  if (moves.total === 0) lines.push(`No moves of her lesson ${sinceWords}.`);
+  if (moves.total === 0) lines.push(`No moves of the lesson ${sinceWords}.`);
   else {
     lines.push(`Moves: ${moves.total} ${sinceWords} (${moves.game} by the game, ${moves.grownup} by you)`);
     lines.push(`Last move: ${moveLine( (moves.last)).replace(/^./, (c) => c.toLowerCase())}`);
@@ -95,8 +95,8 @@ export function lessonLines(t) {
 export function nextLines(t) {
   const { next } = t;
   const lines = [];
-  if (!next.autoMoveUp) lines.push(`Move up automatically is off: she stays at Lesson ${t.lesson} until you change it in Settings > Level.`);
-  else if (next.cap !== null) lines.push(`Lesson ${next.cap} is the last lesson the game has words for, and she is there. The game will not move her further.`);
-  else if (next.next !== null) lines.push(`A good session (${pct(t.accuracy.line)} or better, with at least 10 scored answers) moves her up to Lesson ${next.next}.`);
+  if (!next.autoMoveUp) lines.push(`Move up automatically is off: the lesson stays at Lesson ${t.lesson} until you change it in Settings > Level.`);
+  else if (next.cap !== null) lines.push(`Lesson ${next.cap} is the last lesson the game has words for, and your child is there. The game will not move further.`);
+  else if (next.next !== null) lines.push(`A good session (${pct(t.accuracy.line)} or better, with at least 10 scored answers) moves your child up to Lesson ${next.next}.`);
   return lines;
 }

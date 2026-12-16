@@ -3,7 +3,8 @@ import { isNative } from '../../core/platform.js';
 import { h } from '../../core/dom.js';
 import { FLAVOUR } from '../../core/flavour.js';
 import { createLock } from '../../core/lock.js';
-import { heroOf, heroWords } from '../../profile/hero.js';
+import { heroOf } from '../../profile/hero.js';
+import { studentText } from '../../ui/child-words.js';
 import { pdfCanShowName, reportPdf, reportPdfName } from '../../engine/report-pdf.js';
 import { esc, printHtml } from '../../ui/print-pages.js';
 import { firstName, KEEP_TOGETHER_ROWS, printReport, reportCsv, reportDates, reportSections, summaryText, tutorReport } from '../../engine/tutor-report.js';
@@ -14,8 +15,6 @@ import { passLabel } from './passes.js';
 
 export const REPORT_TITLE = 'Reading practice report';
 export { PRINT_TITLE } from '../../engine/tutor-report.js';
-
-const same = (text) => text;
 
 export const reportFileName = (day) => `reading-report-${new Date(day * 86400000).toISOString().slice(0, 10)}.csv`;
 
@@ -63,10 +62,14 @@ export const REPORT_CSS = [
   'footer p { margin: 0; text-align: left; }',
 ].join('\n');
 
-export function reportDocument(report, hx = same, meta = {}) {
+export const NAMED_SECTIONS = new Set(['Reason for Report', 'Where the Student Is Now', 'Summary']);
+
+export function reportDocument(report, meta = {}) {
   const doc = printReport(report, meta);
   const blank = '<span class="fill"></span>';
-  const t = (text) => esc(hx(text));
+  const who = firstName(meta.name ?? '');
+  let named = false;
+  const t = (text) => esc(named ? studentText(text, who) : text);
   const block = (b) => {
     if (b.kind === 'p') return `<p>${b.label ? `<b>${t(b.label)}:</b> ` : ''}${t(b.text)}</p>`;
     if (b.kind === 'ol') return `<ol>${b.items.map((item) => `<li>${t(item)}</li>`).join('')}</ol>`;
@@ -89,9 +92,11 @@ export function reportDocument(report, hx = same, meta = {}) {
     + `<div>${prepared}<small><span class="k">Prepared by</span> (parent)</small></div>`
     + `<div style="flex:0.6">${blank}<small><span class="k">Date</span></small></div></div></div>`;
   const sections = doc.sections.map((s, i) => {
+    named = NAMED_SECTIONS.has(s.heading);
     const blocks = s.blocks.map(block);
     if (i === doc.sections.length - 1) blocks.push(`<div class="keep">${blocks.pop() ?? ''}${closing}</div>`);
     const [first, ...rest] = blocks;
+    named = false;
     return `<section><div class="keep"><h2>${t(s.heading)}</h2>${first ?? ''}</div>${rest.join('')}</section>`;
   }).join('');
   const ident = doc.ident.map((row) => `<tr><td class="k">${esc(row.label)}:</td><td>${row.value ? esc(row.value) : blank}</td></tr>`).join('');
@@ -126,19 +131,18 @@ export async function savePdf(ctx, el, urls, name, bytes) {
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'report');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
   const report = tutorReport({ profile: ctx.profile, states: ctx.states, content: ctx.content, settings: ctx.settings, day: ctx.day });
   const lock = createLock();
   const urls = [];
   const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
   const nameInput = (h('input', { class: 'gu-input', id: 'gu-report-name', maxlength: '24', autocomplete: 'off',
-    onInput: () => { summary.value = summaryText(report, { name: nameInput.value, hx }); } }));
+    onInput: () => { summary.value = summaryText(report, { name: nameInput.value }); } }));
   const typedName = () => firstName(nameInput.value);
   const summary = (h('textarea', { class: 'gu-report-summary', readonly: true, rows: '9', 'aria-label': 'Short summary' }));
-  summary.value = summaryText(report, { hx });
+  summary.value = summaryText(report);
   const nav = (globalThis.navigator);
   const copy = () => lock.run(async () => {
-    const text = summaryText(report, { name: nameInput.value, hx });
+    const text = summaryText(report, { name: nameInput.value });
     try {
       if (typeof nav?.clipboard?.writeText !== 'function') throw new Error('no clipboard');
       await nav.clipboard.writeText(text);
@@ -152,7 +156,7 @@ export function mount(el, ctx, params = {}) {
   const share = () => lock.run(async () => {
     if (usesSumGate(ctx.flavour ?? FLAVOUR) && !(await askGrownUp(ctx))) { message.textContent = 'Nothing was shared.'; return; }
     try {
-      await nav.share({ title: 'Reading practice summary', text: summaryText(report, { name: nameInput.value, hx }) });
+      await nav.share({ title: 'Reading practice summary', text: summaryText(report, { name: nameInput.value }) });
       message.textContent = '';
     } catch (err) {
       if ( (err)?.name === 'AbortError') return;
@@ -163,7 +167,7 @@ export function mount(el, ctx, params = {}) {
   const print = () => lock.run(async () => {
     message.textContent = '';
     try {
-      if (!(await printHtml(reportDocument(report, hx, typedName() ? { name: typedName() } : {}), { doc: el.ownerDocument }))) message.textContent = "The print window didn't open. Try again.";
+      if (!(await printHtml(reportDocument(report, typedName() ? { name: typedName() } : {}), { doc: el.ownerDocument }))) message.textContent = "The print window didn't open. Try again.";
     } catch (err) {
       console.error('The tutor report could not be printed', err);
       message.textContent = "The report couldn't be printed in this browser window.";
@@ -175,7 +179,7 @@ export function mount(el, ctx, params = {}) {
     if (usesSumGate(ctx.flavour ?? FLAVOUR) && !(await askGrownUp(ctx))) { message.textContent = 'Nothing was shared.'; return; }
     let bytes;
     try {
-      bytes = reportPdf(report, { name: nameInput.value, hx, label: ( item) => passLabel(item, ctx.content, heroOf(ctx.profile)) });
+      bytes = reportPdf(report, { name: nameInput.value, label: ( item) => passLabel(item, ctx.content, heroOf(ctx.profile)) });
     } catch (err) {
       console.error('The PDF could not be made', err);
       message.textContent = "The PDF couldn't be made here.";
@@ -193,7 +197,7 @@ export function mount(el, ctx, params = {}) {
   });
   const csv = () => {
     const name = reportFileName(ctx.day);
-    const url = URL.createObjectURL(new Blob([reportCsv(report, hx, { name: nameInput.value })], { type: 'text/csv' }));
+    const url = URL.createObjectURL(new Blob([reportCsv(report, { name: nameInput.value })], { type: 'text/csv' }));
     urls.push(url);
     const link = h('a', { href: url, download: name, hidden: true });
     el.append(link);
@@ -203,8 +207,8 @@ export function mount(el, ctx, params = {}) {
   };
   body.append(
     h('p', { class: 'gu-hint' }, app
-      ? hx('A one- or two-page report for her tutor, made on this device only. Share PDF opens your Share sheet, so you can send it by Mail or Messages or keep it in Files. It has no name on it unless you type a first name below.')
-      : hx('A one- or two-page report for her tutor, made on this device only. Save PDF puts it in your Downloads to send by email. Print gives the longer report. Neither has a name on it unless you type a first name below; the printout has blank lines for a name and birth date.')),
+      ? "A one- or two-page report for your child's tutor, made on this device only. Share PDF opens your Share sheet, so you can send it by Mail or Messages or keep it in Files. It has no name on it unless you type a first name below."
+      : "A one- or two-page report for your child's tutor, made on this device only. Save PDF puts it in your Downloads to send by email. Print gives the longer report. Neither has a name on it unless you type a first name below; the printout has blank lines for a name and birth date."),
     h('p', { class: 'gu-hint' }, reportDates(report)),
     h('div', { class: 'gu-field' },
       h('label', { class: 'gu-label', for: 'gu-report-name' }, 'First name (optional, for this report only; never saved or put in a file name)'),
@@ -216,7 +220,7 @@ export function mount(el, ctx, params = {}) {
     message,
     h('section', { class: 'gu-report-section', 'data-report': 'summary' },
       h('h2', { class: 'gu-subtitle' }, 'Short summary'),
-      h('p', { class: 'gu-hint' }, hx('A few lines to paste into an email or a text to her tutor.')),
+      h('p', { class: 'gu-hint' }, "A few lines to paste into an email or a text to your child's tutor."),
       summary,
       h('div', { class: 'gu-row gu-wrap' },
         h('button', { type: 'button', class: 'gu-button gu-copy-summary', onClick: () => { copy().catch((err) => console.error(err)); } }, 'Copy summary'),
@@ -224,10 +228,10 @@ export function mount(el, ctx, params = {}) {
           ? h('button', { type: 'button', class: 'gu-button gu-share-summary', onClick: () => { share().catch((err) => console.error(err)); } }, 'Share summary')
           : null)),
     ...reportSections(report).map((s) => h('section', { class: 'gu-report-section' },
-      h('h2', { class: 'gu-subtitle' }, hx(s.title)),
+      h('h2', { class: 'gu-subtitle' }, s.title),
       s.table ? h('table', { class: 'gu-table' },
         h('thead', {}, h('tr', {}, s.table.head.map((c) => h('th', {}, c)))),
         h('tbody', {}, s.table.rows.map((row) => h('tr', {}, row.map((c, i) => (i === 0 ? h('th', {}, c) : h('td', {}, c))))))) : null,
-      (s.lines ?? []).map((line) => h('p', {}, hx(line))))));
+      (s.lines ?? []).map((line) => h('p', {}, line)))));
   return () => { for (const url of urls) URL.revokeObjectURL(url); closeAdultGate(); };
 }

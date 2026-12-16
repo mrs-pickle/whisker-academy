@@ -217,6 +217,7 @@ const PROFILE_FIELDS = Object.freeze({
   flashMs: isNumber,
   assessFirst: ( v) => typeof v === 'boolean',
   assessFrom: isNumber,
+  levelPending: ( v) => typeof v === 'boolean',
   placements: ( v) => Array.isArray(v) && v.every(isPlacement),
   pointerLog: ( v) => Array.isArray(v) && v.every(isPointerEntry),
   moves: ( v) => Array.isArray(v) && v.every(isMoveRecord),
@@ -321,6 +322,7 @@ export function normalizeProfile(stored, startLesson) {
   else delete profile.flash;
   if (!isNumber(stored.flashMs)) delete profile.flashMs;
   if (stored.assessFirst !== true) delete profile.assessFirst;
+  if (stored.levelPending !== true) delete profile.levelPending;
   if (!(Number.isInteger(stored.assessFrom) && stored.assessFrom >= 1 && stored.assessFrom <= LAST_LESSON)) delete profile.assessFrom;
   const placements = Array.isArray(stored.placements) ? stored.placements.filter(isPlacement) : [];
   if (placements.length > 0) profile.placements = placements;

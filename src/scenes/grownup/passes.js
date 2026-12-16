@@ -1,11 +1,12 @@
 import { shownWord } from '../../activities/charm.js';
 import { h } from '../../core/dom.js';
-import { heroLine, heroOf, heroWords } from '../../profile/hero.js';
+import { heroLine, heroOf } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { cornerFrame } from './gate.js';
 import { shortDate } from './progress.js';
 
 
-const HOW_WORDS = Object.freeze({ right: 'right', helped: 'with help', missed: 'not yet', self: 'she checked herself', passed: 'passed again' });
+const HOW_WORDS = Object.freeze({ right: 'right', helped: 'with help', missed: 'not yet', self: 'self-checked', passed: 'passed again' });
 
 const scenesOf = (content) => (content?.story ?? []).flatMap(( ch) => [...ch.scenes, ...ch.side]);
 
@@ -60,13 +61,13 @@ function inOrder(passes) {
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'passes');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
   const passes = inOrder(ctx.profile.passes ?? []);
   body.append(
-    h('p', { class: 'gu-hint' }, hx('What she passed, and where each one stands. A pass is not scored.')),
+    h('p', { class: 'gu-hint' }, cw('What your child passed, and where each one stands. A pass is not scored.')),
     passes.length === 0 ? h('p', { class: 'gu-empty' }, 'No passes yet.') : h('table', { class: 'gu-table' },
       h('thead', {}, h('tr', {}, h('th', {}, 'What'), h('th', {}, 'Passed on'), h('th', {}, 'Lessons'), h('th', {}, 'Where it stands'))),
       h('tbody', {}, passes.map((record) => h('tr', {},
-        h('td', {}, passLabel(record, ctx.content, heroOf(ctx.profile))), h('td', {}, shortDate(record.day)), h('td', {}, record.times), h('td', {}, hx(passStatus(record))))))));
+        h('td', {}, passLabel(record, ctx.content, heroOf(ctx.profile))), h('td', {}, shortDate(record.day)), h('td', {}, record.times), h('td', {}, cw(passStatus(record))))))));
   return () => {};
 }

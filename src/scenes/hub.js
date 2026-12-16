@@ -21,7 +21,10 @@ export function greetingLines(profile, audio, day) {
   ];
 }
 
-export const adventureScene = (profile) => (profile?.baseline != null ? 'session' : profile?.assessFirst === true ? 'assessment' : 'entrance');
+export const adventureScene = (profile) => (profile?.baseline != null ? 'session'
+  : profile?.levelPending === true ? 'level' : profile?.assessFirst === true ? 'assessment' : 'entrance');
+
+export const LEVEL_GATE = Object.freeze(['grownup/gate', Object.freeze({ next: 'level' })]);
 
 export function mount(el, ctx, params = {}) {
   const lock = createLock();
@@ -68,6 +71,7 @@ export function mount(el, ctx, params = {}) {
     if (spent(event)) return;
     const onward = () => {
       if (pendingGifts(ctx.profile, ctx.content?.rewards ?? []).length > 0) offerGift();
+      else if (adventureScene(ctx.profile) === 'level') go(LEVEL_GATE[0], { ...LEVEL_GATE[1] });
       else go(adventureScene(ctx.profile));
     };
     if (ctx.dayEnding) lock.run(() => ctx.dayEnding).then(onward).catch((err) => console.warn('The menu could not go on to the adventure', err));

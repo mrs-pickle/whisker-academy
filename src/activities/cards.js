@@ -5,7 +5,7 @@ import { CLIP_GAP_MS } from '../core/audio.js';
 import { createLock } from '../core/lock.js';
 import { CORRESPONDENCES } from '../curriculum/correspondences.js';
 import { PHONEMES, phonemeCodes } from '../curriculum/phonemes.js';
-import { heroOf } from '../profile/hero.js';
+import { childName } from '../ui/child-words.js';
 import { artUrl, bigButton, copilotBanner, copilotHold, copilotUndoAside, keysOnPage, nextButton, passButton, setUndo, tile } from '../ui/components.js';
 import { HELP_TIPS, markTipSeen, offerTips, TH_TIPS, TURN_TIPS } from '../ui/tips.js';
 import { wireSlips } from './slip-moment.js';
@@ -492,7 +492,7 @@ export function judgeAloud(view, { copilot, kind, model, target, praise, praiseL
       });
     };
     if (copilot) {
-      panel = copilotBanner({ onYes: yes, onAgain: again, onHelp: help, onUndo: undo, onPass: pass, kind, hero: heroOf(view.ctx?.profile) });
+      panel = copilotBanner({ onYes: yes, onAgain: again, onHelp: help, onUndo: undo, onPass: pass, kind, name: childName(view.ctx?.profile) });
       showUndo();
     } else {
       const passing = ['Pass', { glyph: '→' }, pass];

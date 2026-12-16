@@ -4,7 +4,7 @@ import { phraseClips } from '../activities/spell.js';
 import { isReadAloud, nextMixItem } from '../engine/placement-mix.js';
 import { copilotBanner, setUndo, tile } from '../ui/components.js';
 import { HELP_TIPS, offerTips, TURN_TIPS } from '../ui/tips.js';
-import { heroOf, heroWords } from '../profile/hero.js';
+import { childName, childWords } from '../ui/child-words.js';
 
 
 export const MIX_VOICE = Object.freeze({
@@ -51,8 +51,8 @@ export async function askMix(view, plan, { open, helpText }) {
     waiting();
     give({ undo: true });
   });
-  const hx = heroWords(view.ctx);
-  const banner = copilotBanner({ onYes: () => mark(true, false), onAgain: () => mark(false, false), onHelp: () => mark(false, true), onUndo: undo, helpText: hx(helpText), hero: heroOf(view.ctx?.profile) });
+  const cw = childWords(view.ctx);
+  const banner = copilotBanner({ onYes: () => mark(true, false), onAgain: () => mark(false, false), onHelp: () => mark(false, true), onUndo: undo, helpText: cw(helpText), name: childName(view.ctx?.profile) });
   banner.classList.add('waiting');
   banner.hidden = true;
   const lastWasMark = () => answers.length > 0 && isReadAloud( (answers.at(-1)).item);

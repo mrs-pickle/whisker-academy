@@ -2,7 +2,7 @@ import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
 import { isHeartCheck } from '../../engine/heart-words.js';
 import { isCheckRecord, isPlacement, isQuestDetail, rebuildQuestDetail } from '../../engine/quest-results.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { esc, FONT_URL, printHtml } from '../../ui/print-pages.js';
 import { cornerFrame } from './gate.js';
 import { weekLabel } from './progress.js';
@@ -11,10 +11,10 @@ import { weekLabel } from './progress.js';
 
 export const REBUILT_NOTE = 'Rebuilt from saved records: missed words are exact.';
 export const REBUILT_UNSURE_NOTE = 'Rebuilt from saved records: some marks could not be recovered. Those words say "not recorded".';
-export const REBUILT_MISMATCH_NOTE = 'Rebuilt from saved records: the marks do not quite add up to the saved scores, so a "try again" may be a word she read right in the quest and missed in practice later that day.';
+export const REBUILT_MISMATCH_NOTE = 'Rebuilt from saved records: the marks do not quite add up to the saved scores, so a "try again" may be a word your child read right in the quest and missed in practice later that day.';
 const same = (text) => text;
-const noteFor = (detail, hx) => (!detail.rebuilt ? null
-  : detail.checked === 'unsure' ? REBUILT_UNSURE_NOTE : detail.checked === 'mismatch' ? hx(REBUILT_MISMATCH_NOTE) : REBUILT_NOTE);
+const noteFor = (detail, cw) => (!detail.rebuilt ? null
+  : detail.checked === 'unsure' ? REBUILT_UNSURE_NOTE : detail.checked === 'mismatch' ? cw(REBUILT_MISMATCH_NOTE) : REBUILT_NOTE);
 const TITLE = 'Entrance Quest results';
 export const CHECK_TITLE = 'Monthly check results';
 export const ASSESSMENT_TITLE = 'Assessment results';
@@ -57,10 +57,10 @@ function questRecord(profile, content, states) {
   return { detail: rebuildQuestDetail(baseline, content, states, profile.startLesson), kept: false };
 }
 
-export function resultsDocument(detail, hx = same, title = TITLE) {
+export function resultsDocument(detail, cw = same, title = TITLE) {
   const sections = resultSections(detail).map((s) => `<h2>${esc(s.title)}</h2>`
     + (s.text !== undefined ? `<p>${esc(s.text)}</p>`
-      : s.rows.length === 0 ? `<p class="empty">${hx(title === TITLE ? 'None in her quest.' : 'None in this check.')}</p>`
+      : s.rows.length === 0 ? `<p class="empty">${cw(title === TITLE ? 'None in the quest.' : 'None in this check.')}</p>`
         : s.rows.map((row) => `<p class="line">${row.map((c) => `<span class="chip ${c.kind}">${esc(chipText(c))}</span>`).join(' ')}</p>`).join('')));
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title><style>`
     + `@font-face { font-family: 'Andika'; src: url("${FONT_URL}") format('woff2'); font-weight: 400; font-style: normal; }`
@@ -72,25 +72,25 @@ export function resultsDocument(detail, hx = same, title = TITLE) {
     + '.chip { display: inline-block; margin: 0.4mm 1mm 0.4mm 0; padding: 0 2mm; border: 0.3mm solid #000; border-radius: 3mm; white-space: nowrap; }'
     + '.chip.missed { font-weight: 700; border-width: 0.6mm; } .chip.unreached { color: #444; border-style: dashed; } .chip.unknown { color: #444; border-style: dotted; }'
     + `</style></head><body><h1>${esc(title)}</h1><p>${esc(playedOn(detail))}</p>`
-    + (noteFor(detail, hx) ? `<p class="note">${esc(noteFor(detail, hx) ?? '')}</p>` : '')
+    + (noteFor(detail, cw) ? `<p class="note">${esc(noteFor(detail, cw) ?? '')}</p>` : '')
     + `${sections.join('')}</body></html>`;
 }
 
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'quest-results');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
   const index = Number(params.check);
   const chosen = params.check !== undefined && Number.isInteger(index) ? ctx.profile.checks?.[index] : undefined;
-  if (params.check !== undefined) return showCheck(body, ctx, hx, isCheckRecord(chosen) ? chosen : null);
+  if (params.check !== undefined) return showCheck(body, ctx, cw, isCheckRecord(chosen) ? chosen : null);
   if (params.assessment !== undefined) {
     const at = Number(params.assessment);
     const placement = Number.isInteger(at) ? ctx.profile.placements?.[at] : undefined;
-    return showAssessment(body, hx, isPlacement(placement) ? placement : null);
+    return showAssessment(body, cw, isPlacement(placement) ? placement : null);
   }
   const record = questRecord(ctx.profile, ctx.content, ctx.states);
   if (!record) {
-    body.append(h('p', { class: 'gu-empty' }, hx("The Entrance Quest hasn't been played yet. It starts the first time she presses Play.")));
+    body.append(h('p', { class: 'gu-empty' }, cw("The Entrance Quest hasn't been played yet. It starts the first time your child presses Play.")));
     return () => {};
   }
   const { detail } = record;
@@ -99,26 +99,26 @@ export function mount(el, ctx, params = {}) {
     Promise.resolve(ctx.save()).catch(( err) => console.error('The rebuilt Entrance Quest results could not be saved', err));
   }
 
-  drawResults(body, hx, detail, TITLE);
+  drawResults(body, cw, detail, TITLE);
   return () => {};
 }
 
-function showCheck(body, ctx, hx, detail) {
+function showCheck(body, ctx, cw, detail) {
   if (!detail) body.append(h('p', { class: 'gu-empty' }, 'That monthly check is not here.'));
   else {
     body.append(h('h2', { class: 'gu-subtitle' }, CHECK_TITLE));
-    drawResults(body, hx, detail, CHECK_TITLE);
+    drawResults(body, cw, detail, CHECK_TITLE);
   }
   return () => {};
 }
 
-function showAssessment(body, hx, placement) {
+function showAssessment(body, cw, placement) {
   if (!placement) {
     body.append(h('p', { class: 'gu-empty' }, 'That Assessment is not here.'));
     return () => {};
   }
   body.append(h('h2', { class: 'gu-subtitle' }, ASSESSMENT_TITLE));
-  drawResults(body, hx, placement.detail, ASSESSMENT_TITLE);
+  drawResults(body, cw, placement.detail, ASSESSMENT_TITLE);
   const words = isHeartCheck(placement.heart) ? placement.heart.words : [];
   if (words.length > 0) {
     body.append(h('section', { class: 'gu-quest-section' },
@@ -131,13 +131,13 @@ function showAssessment(body, hx, placement) {
   return () => {};
 }
 
-function drawResults(body, hx, detail, title) {
+function drawResults(body, cw, detail, title) {
   const lock = createLock();
   const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
   const print = () => lock.run(async () => {
     message.textContent = '';
     try {
-      if (!(await printHtml(resultsDocument(detail, hx, title), { doc: body.ownerDocument }))) message.textContent = "The print window didn't open. Try again.";
+      if (!(await printHtml(resultsDocument(detail, cw, title), { doc: body.ownerDocument }))) message.textContent = "The print window didn't open. Try again.";
     } catch (err) {
       console.error('The results could not be printed', err);
       message.textContent = "The results couldn't be printed in this browser window.";
@@ -149,13 +149,13 @@ function drawResults(body, hx, detail, title) {
     h('span', { class: 'gu-answer-mark' }, chip.label),
     chip.built ? ` (built: ${chip.built})` : null);
   body.append(...[
-    noteFor(detail, hx) ? h('p', { class: 'gu-note' }, noteFor(detail, hx)) : null,
+    noteFor(detail, cw) ? h('p', { class: 'gu-note' }, noteFor(detail, cw)) : null,
     h('p', { class: 'gu-hint' }, playedOn(detail)),
     h('div', { class: 'gu-row' }, h('button', { type: 'button', class: 'gu-button gu-primary', onClick: () => { print().catch((err) => console.error('The Entrance Quest results could not be printed', err)); } }, 'Print')),
     message,
     ...resultSections(detail).map((section) => h('section', { class: 'gu-quest-section' },
       h('h2', { class: 'gu-subtitle' }, section.title),
       section.text !== undefined ? h('p', {}, section.text)
-        : section.rows.length === 0 ? h('p', { class: 'gu-empty' }, hx(title === TITLE ? 'None in her quest.' : 'None in this check.'))
+        : section.rows.length === 0 ? h('p', { class: 'gu-empty' }, cw(title === TITLE ? 'None in the quest.' : 'None in this check.'))
           : section.rows.map((row) => h('div', { class: 'gu-answer-line' }, row.map(chipEl)))))].filter((node) => node !== null));
 }

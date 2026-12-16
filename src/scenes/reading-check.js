@@ -6,7 +6,7 @@ import { buildTray } from '../activities/spell-controller.js';
 import { copilotBanner, setUndo, soundBoxes, takeBackButton, tile } from '../ui/components.js';
 import { HELP_TIPS, offerTips, TIMING_TIPS, TURN_TIPS } from '../ui/tips.js';
 import { passageLines, passageTimer } from './passage-timer.js';
-import { heroOf, heroWords } from '../profile/hero.js';
+import { childName, childWords } from '../ui/child-words.js';
 
 
 
@@ -55,8 +55,8 @@ export async function readLines(view, lines, { open, voice, helpText, tipsFor, p
     for (const word of on?.children ?? []) word.classList.remove('current');
     await wait(ADVANCE_MS);
   };
-  const hx = heroWords(view.ctx);
-  const banner = copilotBanner({ onYes: () => mark(true, false), onAgain: () => mark(false, false), onHelp: () => mark(false, true), onUndo: undo, helpText: hx(helpText), hero: heroOf(view.ctx?.profile) });
+  const cw = childWords(view.ctx);
+  const banner = copilotBanner({ onYes: () => mark(true, false), onAgain: () => mark(false, false), onHelp: () => mark(false, true), onUndo: undo, helpText: cw(helpText), name: childName(view.ctx?.profile) });
   banner.classList.add('waiting');
   const showLine = (n) => {
     const row = h('div', { class: 'entrance-line', lang: 'en' }, lines[n].words.map(w => h('span', { class: 'entrance-word' }, w.w)));
@@ -220,7 +220,7 @@ export async function readPassage(view, passage, voice, { stop = false, note } =
   view.root.classList.add('activity-passage');
   view.show(h('div', { class: 'story-page entrance-passage passage-page', lang: 'en' }, passageLines(passage.text).map(line => h('p', { class: 'story-line' }, line))));
   const timing = await new Promise((resolve) => {
-    const timer = passageTimer({ wordCount: passage.wordCount, hero: heroOf(view.ctx?.profile), onFinish: ({ wcpm: score, errors: missed }) => view.lock.run(async () => {
+    const timer = passageTimer({ wordCount: passage.wordCount, name: childName(view.ctx?.profile), onFinish: ({ wcpm: score, errors: missed }) => view.lock.run(async () => {
       banner.remove();
       resolve({ wcpm: score, errors: missed });
     }) });
@@ -230,7 +230,7 @@ export async function readPassage(view, passage, voice, { stop = false, note } =
         resolve({ wcpm: null, errors: null, stopped: true });
       }) }, 'Stop: not timed'));
     }
-    if (note) timer.append(h('p', { class: 'passage-timer-note passage-voice-note' }, heroWords(view.ctx)(note)));
+    if (note) timer.append(h('p', { class: 'passage-timer-note passage-voice-note' }, childWords(view.ctx)(note)));
     const banner = h('div', { class: 'copilot-banner entrance-timing', role: 'group', 'aria-label': "Grown-up's turn" }, timer);
     view.root.append(banner);
     offerTips(view.ctx, banner, TIMING_TIPS);

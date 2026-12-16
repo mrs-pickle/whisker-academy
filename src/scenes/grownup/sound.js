@@ -1,7 +1,7 @@
 import { h } from '../../core/dom.js';
 import { FLAVOUR } from '../../core/flavour.js';
 import { createLock } from '../../core/lock.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { normalizeSettings } from '../../profile/settings.js';
 import { cornerFrame } from './gate.js';
 
@@ -81,7 +81,7 @@ export function testSoundControls(ctx, { persist = true } = {}) {
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'sound');
   if (!body) return () => {};
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
   const family = (ctx.flavour ?? FLAVOUR) !== 'app';
   body.append(...[
     h('section', { class: 'gu-setting', 'data-setting': 'test-sound' },
@@ -90,7 +90,7 @@ export function mount(el, ctx, params = {}) {
       testSoundControls(ctx)),
     family ? h('section', { class: 'gu-setting', 'data-setting': 'sound-check' },
       h('h2', { class: 'gu-setting-label' }, 'Sound check'),
-      h('p', { class: 'gu-help' }, hx("Every clip the narrator says, to listen to, flag or record again in your own voice. You don't need it to play.")),
+      h('p', { class: 'gu-help' }, cw("Every clip the narrator says, to listen to, flag or record again in your own voice. You don't need it to play.")),
       h('button', { type: 'button', class: 'gu-button', onClick: () => {
         ctx.router.go('grownup/soundcheck', { unlocked: true }).catch(( err) => console.warn('Sound check could not open', err));
       } }, 'Open Sound check')) : null,

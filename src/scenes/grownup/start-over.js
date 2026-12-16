@@ -1,15 +1,15 @@
 import { h } from '../../core/dom.js';
 import { createArrivalGuard, createLock } from '../../core/lock.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { startOver } from '../../profile/start-over.js';
 import { askGrownUp } from './gate.js';
 
-export const START_OVER_WARNING = "This erases her Entrance Quest, every word's practice history, her place in the story, her dress-up gifts and crayons, her tricks and charms, and the coloring pages she has earned. It cannot be undone.";
-export const START_OVER_KEEPS = "These stay: her princess's and her kitten's names, the PIN and the other settings, your voice recordings, the sound cards, the coloring pages you added (she earns them again), the instant words you added and the words marked Known. The grown-up tips show again, once each.";
-export const STARTED_OVER = 'Her progress is erased. Her next adventure is the Entrance Quest.';
+export const START_OVER_WARNING = "This erases your child's Entrance Quest, every word's practice history, the place in the story, the dress-up gifts and crayons, the tricks and charms, and the coloring pages earned. It cannot be undone.";
+export const START_OVER_KEEPS = "These stay: your child's and the kitten's names, the PIN and the other settings, your voice recordings, the sound cards, the coloring pages you added (earned again in play), the instant words you added and the words marked Known. The grown-up tips show again, once each.";
+export const STARTED_OVER = "Your child's progress is erased. The next adventure is the Entrance Quest.";
 
 export function startOverSection(ctx) {
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx, { always: true });
   const lock = createLock();
   let arrival = createArrivalGuard();
   const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
@@ -28,19 +28,19 @@ export function startOverSection(ctx) {
     if (!(await askGrownUp(ctx))) { message.textContent = 'Nothing was erased.'; return; }
     showWarning(false);
     try {
-      message.textContent = (await startOver(ctx)) ? hx(STARTED_OVER) : 'Another window of the game is playing, so nothing was erased.';
+      message.textContent = (await startOver(ctx)) ? cw(STARTED_OVER) : 'Another window of the game is playing, so nothing was erased.';
     } catch (err) {
-      console.error('Her progress could not be erased', err);
+      console.error('The progress could not be erased', err);
       message.textContent = "Erasing didn't work in this browser window, so nothing was erased.";
     }
     message.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   });
 
   const start = h('button', { type: 'button', class: 'gu-button', onClick: () => showWarning(true) }, 'Start over…');
-  const keep = h('button', { type: 'button', class: 'gu-button', onClick: () => showWarning(false) }, hx('Keep her progress'));
+  const keep = h('button', { type: 'button', class: 'gu-button', onClick: () => showWarning(false) }, cw("Keep your child's progress"));
   const warning = h('div', { class: 'gu-confirm gu-start-over', hidden: true },
-    h('p', {}, h('strong', {}, hx(START_OVER_WARNING))),
-    h('p', {}, hx(START_OVER_KEEPS)),
+    h('p', {}, h('strong', {}, cw(START_OVER_WARNING))),
+    h('p', {}, cw(START_OVER_KEEPS)),
     h('div', { class: 'gu-row' },
       h('button', { type: 'button', class: 'gu-button', onClick: () => {
         lock.run(() => ctx.router.go('grownup/backup', { unlocked: true })).catch((err) => console.error('The Backup & restore screen could not open', err));
@@ -49,11 +49,11 @@ export function startOverSection(ctx) {
     h('div', { class: 'gu-start-over-yes' },
       h('button', { type: 'button', class: 'gu-button gu-danger', onClick: ( event) => {
         if (arrival.allows(event)) erase();
-      } }, hx('Yes, erase her progress'))));
+      } }, cw("Yes, erase your child's progress"))));
 
   return h('section', { class: 'gu-setting', 'data-setting': 'start-over' },
     h('h2', { class: 'gu-setting-label' }, 'Start over'),
-    h('p', { class: 'gu-help' }, hx('Erases her progress so she begins again with the Entrance Quest. The button below only opens a warning; nothing is erased until you say yes there.')),
+    h('p', { class: 'gu-help' }, cw("Erases your child's progress, to begin again with the Entrance Quest. The button below only opens a warning; nothing is erased until you say yes there.")),
     start,
     warning,
     message);

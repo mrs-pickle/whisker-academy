@@ -1,5 +1,5 @@
 {
-  "version": "5bff136fec571bf0af7f02a865d58fa1cebf1f0b9d40ac6857a85b4f2de74b93",
+  "version": "4b2f8e30b045da5b71ee557d8efbf27222d89036dfae004bceb49f26d7da2d0c",
   "files": [
     "assets/art/bg/academy.webp",
     "assets/art/bg/belfry.webp",
@@ -6739,6 +6739,7 @@
     "src/scenes/visit.js",
     "src/ui/adult-gate.js",
     "src/ui/bd-hint.js",
+    "src/ui/child-words.js",
     "src/ui/components.js",
     "src/ui/floodfill.js",
     "src/ui/graphs.js",
@@ -6758,7 +6759,7 @@
   "packs": [
     {
       "id": "core",
-      "hash": "9f2af827be7772dd006e472ef7554f4aad38f2947850f25ea7cf09b8d31da771",
+      "hash": "e88c06813a29f0f7ae28c2dbc87f7570105ca75f292d77b250914dab898cbc1c",
       "files": [
         "assets/art/bg/belfry.webp",
         "assets/art/bg/chapel.webp",
@@ -10091,6 +10092,7 @@
         "src/scenes/visit.js",
         "src/ui/adult-gate.js",
         "src/ui/bd-hint.js",
+        "src/ui/child-words.js",
         "src/ui/components.js",
         "src/ui/floodfill.js",
         "src/ui/graphs.js",

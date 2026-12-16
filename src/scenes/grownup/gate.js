@@ -2,7 +2,7 @@ import { h } from '../../core/dom.js';
 import { FLAVOUR } from '../../core/flavour.js';
 import { createLock } from '../../core/lock.js';
 import { LAST_LESSON } from '../../curriculum/lessons.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { adultGate, closeAdultGate } from '../../ui/adult-gate.js';
 import { artUrl, bigButton } from '../../ui/components.js';
 
@@ -48,7 +48,7 @@ export const sectionOf = (screen) => SECTIONS.find(([, , names, details]) => nam
 export function studentLine(ctx) {
   const name = typeof ctx?.profile?.princessName === 'string' ? ctx.profile.princessName.trim() : '';
   const n = ctx?.settings?.taughtUpTo;
-  const lesson = Number.isInteger(n) ? `Lesson ${n} of ${LAST_LESSON}` : '';
+  const lesson = ctx?.profile?.levelPending === true ? 'Lesson not chosen yet' : Number.isInteger(n) ? `Lesson ${n} of ${LAST_LESSON}` : '';
   return [name, lesson].filter((part) => part !== '').join(' · ');
 }
 
@@ -77,10 +77,10 @@ export function unsavedBanner(ctx) {
       ' Use Backup & restore to keep a copy before you close it.');
   }
   if (ctx.saveFailed !== true) return null;
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx);
   return h('p', { class: 'gu-warning', role: 'status' },
     h('strong', {}, "The last save didn't work."),
-    hx(' Use Backup & restore to keep a copy of her progress, then reload the page.'));
+    cw(" Use Backup & restore to keep a copy of your child's progress, then reload the page."));
 }
 
 export function cornerFrame(el, ctx, params, screen, heading) {
@@ -135,6 +135,9 @@ export function mount(el, ctx, params = {}) {
   const lock = createLock();
   let gone = false;
   const target = params.next === 'assessment' ? 'assessment' : `grownup/${nextScreen(params.next)}`;
+  const choosing = target === 'grownup/level' && ctx.profile?.levelPending === true;
+  const opened = choosing ? { unlocked: true, firstTime: true } : { unlocked: true };
+  const cw = childWords(ctx);
   const leave = () => {
     lock.run(() => ctx.router.go('hub')).catch((err) => console.warn('The hub could not open', err));
   };
@@ -151,7 +154,7 @@ export function mount(el, ctx, params = {}) {
         input.focus();
         return;
       }
-      if (await checkPin(input.value, ctx.settings.pin)) { ctx.cornerEntry = 'pin'; await ctx.router.go(target, { unlocked: true }); return; }
+      if (await checkPin(input.value, ctx.settings.pin)) { ctx.cornerEntry = 'pin'; await ctx.router.go(target, opened); return; }
       input.value = '';
       message.textContent = "That PIN doesn't match. Try again, or tap Forgot your PIN? below.";
       input.focus();
@@ -164,7 +167,7 @@ export function mount(el, ctx, params = {}) {
     lock.run(async () => {
       if (!(await askGrownUp(ctx)) || gone) return;
       ctx.cornerEntry = 'sum';
-      await ctx.router.go(target, { unlocked: true });
+      await ctx.router.go(target, opened);
     }).catch((err) => console.error('The grown-up corner could not open', err));
   } }, 'Forgot your PIN?');
 
@@ -173,6 +176,7 @@ export function mount(el, ctx, params = {}) {
     h('div', { class: 'gu-card gu-gate' },
       unsavedBanner(ctx),
       h('h1', { class: 'gu-title' }, 'Grown-ups only'),
+      choosing ? h('p', { class: 'gu-note gu-gate-level' }, cw("Before the first adventure, a grown-up chooses your child's lesson. Type your PIN, then choose the lesson your child has been taught up to.")) : null,
       h('p', {}, 'Type your PIN to open the grown-up corner.'),
       form,
       message,

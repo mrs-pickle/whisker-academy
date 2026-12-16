@@ -1,13 +1,13 @@
 import { artFile } from '../core/art-file.js';
 import { h } from '../core/dom.js';
-import { heroText } from '../profile/hero.js';
+import { childText } from './child-words.js';
 
 export const COPILOT_TURN = Object.freeze({
-  read: "Grown-up's turn: did she read it?",
-  said: "Grown-up's turn: did she say it?",
+  read: "Grown-up's turn: did your child read it?",
+  said: "Grown-up's turn: did your child say it?",
 });
 
-export const COPILOT_HELP = 'Count it if she read the right word. Wait 5 seconds before helping.';
+export const COPILOT_HELP = 'Count it if your child read the right word. Wait 5 seconds before helping.';
 
 export const artUrl = (id) => `assets/art/${artFile(id)}`;
 
@@ -121,9 +121,9 @@ export function pawButton({ onTap }) {
 
 let bannerCount = 0;
 
-export function copilotBanner({ onYes, onAgain, onHelp, onUndo, onPass, helpText = COPILOT_HELP, kind = 'read', hero = 'princess' }) {
-  const hx = (text) => heroText(text, hero);
-  const help = h('p', { class: 'copilot-help', id: `copilot-help-${++bannerCount}`, hidden: true }, hx(helpText));
+export function copilotBanner({ onYes, onAgain, onHelp, onUndo, onPass, helpText = COPILOT_HELP, kind = 'read', name = '' }) {
+  const cw = (text) => childText(text, name);
+  const help = h('p', { class: 'copilot-help', id: `copilot-help-${++bannerCount}`, hidden: true }, cw(helpText));
   const rule = h('button', { type: 'button', class: 'copilot-rule', 'aria-label': 'How to judge', 'aria-expanded': 'false', 'aria-controls': help.id,
     onClick: () => { help.hidden = !help.hidden; rule.setAttribute('aria-expanded', String(!help.hidden)); } }, '?');
   const keys = {};
@@ -138,7 +138,7 @@ export function copilotBanner({ onYes, onAgain, onHelp, onUndo, onPass, helpText
       h('span', { class: 'copilot-mark', 'aria-hidden': 'true' }, '↶'), h('span', {}, 'Undo'))
     : null;
   const banner = h('div', { class: 'copilot-banner', role: 'group', 'aria-label': "Grown-up's turn" },
-    h('p', { class: 'copilot-title' }, hx(COPILOT_TURN[kind] ?? COPILOT_TURN.read)),
+    h('p', { class: 'copilot-title' }, cw(COPILOT_TURN[kind] ?? COPILOT_TURN.read)),
     h('div', { class: 'copilot-tips' }),
     undo,
     rule,
@@ -172,7 +172,7 @@ export const PENCIL_TURN = Object.freeze({
 });
 export const PENCIL_PAPER = 'Use paper today';
 
-export function pencilBanner({ kind, onYes, onAgain, onSkip, onPaper, hero = 'princess' }) {
+export function pencilBanner({ kind, onYes, onAgain, onSkip, onPaper }) {
   const words = PENCIL_TURN[kind];
   const keys = {};
   const choice = (key, cls, mark, label, fn) => {
@@ -191,7 +191,7 @@ export function pencilBanner({ kind, onYes, onAgain, onSkip, onPaper, hero = 'pr
   } }, PENCIL_PAPER) : null;
   const banner = h('div', { class: 'copilot-banner pencil-banner', role: 'group', 'aria-label': "Grown-up's turn" },
     paper,
-    h('p', { class: 'copilot-title' }, heroText(words.title, hero)),
+    h('p', { class: 'copilot-title' }, words.title),
     h('div', { class: 'copilot-tips' }),
     h('div', { class: 'copilot-choices' },
       choice('1', 'yes', '✓', words.yes, onYes),

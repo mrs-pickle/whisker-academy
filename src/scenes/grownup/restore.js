@@ -1,7 +1,7 @@
 import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
 import { checkBackup, exportBackup, importBackup, previewBackup } from '../../profile/backup.js';
-import { heroWords } from '../../profile/hero.js';
+import { childWords } from '../../ui/child-words.js';
 import { readSaved } from '../../profile/saved.js';
 import { MAX_STUDENTS, SAFETY_COPY_KEY } from '../../profile/students.js';
 import { switchStudent } from '../../profile/switch-student.js';
@@ -22,19 +22,19 @@ export function previewLines({ saved, students }) {
   return lines;
 }
 
-export const EMPTY_BACKUP = 'This backup has no progress in it; restoring it removes her progress here.';
+export const EMPTY_BACKUP = "This backup has no progress in it; restoring it removes your child's progress here.";
 
-export const restoreQuestion = (name, { hasProgress = true } = {}, hx = ( text) => text) => (hasProgress
-  ? `Restore "${name}"? ${hx('It replaces her progress, the settings (including the grown-up PIN) and the recordings here with the ones in the file.')}`
-  : `Restore "${name}"? ${hx(EMPTY_BACKUP)} It also replaces the settings (including the grown-up PIN) and the recordings here with the ones in the file.`);
+export const restoreQuestion = (name, { hasProgress = true } = {}, cw = ( text) => text) => (hasProgress
+  ? `Restore "${name}"? ${cw("It replaces your child's progress, the settings (including the grown-up PIN) and the recordings here with the ones in the file.")}`
+  : `Restore "${name}"? ${cw(EMPTY_BACKUP)} It also replaces the settings (including the grown-up PIN) and the recordings here with the ones in the file.`);
 
-export const RESTORED_MESSAGE = 'Backup restored. Her progress, the settings and the recordings are back. The grown-up PIN is now the one from the backup, so use that PIN from now on.';
+export const RESTORED_MESSAGE = "Backup restored. Your child's progress, the settings and the recordings are back. The grown-up PIN is now the one from the backup, so use that PIN from now on.";
 
 export const NO_PIN_MESSAGE = "That backup was made before setup was finished, so it can't be used to start here. Answer the setup questions instead.";
 
 export const DEVICE_RESTORED = 'Backup restored. Every student on this device, the settings and the recordings are the ones from the file. The grown-up PIN is now the one from the backup, so use that PIN from now on.';
 
-export const RESTORED_KEPT_PIN = 'Backup restored. Her progress and the recordings from the file are back. The grown-up PIN stays the one you use now.';
+export const RESTORED_KEPT_PIN = "Backup restored. Your child's progress and the recordings from the file are back. The grown-up PIN stays the one you use now.";
 
 export const deviceQuestion = (name, students) => `Restore "${name}"? It holds everything from a device (${students === 1 ? 'one student' : `${students} students`}). It replaces every student on this device, the settings (including the grown-up PIN) and the recordings with the ones in the file.`;
 
@@ -122,7 +122,7 @@ export async function applyRestore(ctx, target, text, { safety = true } = {}) {
 export const SAFETY_KEPT = 'The progress from before the restore is kept on this device: "Put back the progress from before the last restore" on Backup & restore brings it back.';
 
 export function restoreControls(ctx, { needsPin = false, onRestored, label = 'Choose a backup file' } = {}) {
-  const hx = heroWords(ctx);
+  const cw = childWords(ctx, { always: true });
   const lock = createLock();
   const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
   const confirmBox = h('div', { class: 'gu-confirm', hidden: true });
@@ -151,7 +151,7 @@ export function restoreControls(ctx, { needsPin = false, onRestored, label = 'Ch
     picked = { name: file.name, text };
     const targets = await restoreTargets(ctx, checked);
     const question = checked.kind === 'device' ? deviceQuestion(file.name, checked.students)
-      : targets.length > 1 || targets[0].keepPin ? studentQuestion(file.name, checked) : restoreQuestion(file.name, checked, hx);
+      : targets.length > 1 || targets[0].keepPin ? studentQuestion(file.name, checked) : restoreQuestion(file.name, checked, cw);
     const preview = previewBackup(text);
     confirmBox.replaceChildren(...[
       h('div', { class: 'gu-restore-preview' },
@@ -176,7 +176,7 @@ export function restoreControls(ctx, { needsPin = false, onRestored, label = 'Ch
     confirmBox.hidden = true;
     const result = await applyRestore(ctx, target, file.text, { safety: !needsPin });
     if (!result.ok) { message.textContent = result.reason; return; }
-    const done = target.how === 'device' ? DEVICE_RESTORED : target.keepPin ? hx(RESTORED_KEPT_PIN) : hx(RESTORED_MESSAGE);
+    const done = target.how === 'device' ? DEVICE_RESTORED : target.keepPin ? cw(RESTORED_KEPT_PIN) : cw(RESTORED_MESSAGE);
     message.textContent = result.kept ? `${done} ${SAFETY_KEPT}` : done;
     onRestored?.();
   }).catch((err) => {
