@@ -1,6 +1,7 @@
 import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
-import { isCheckRecord, isQuestDetail, rebuildQuestDetail } from '../../engine/quest-results.js';
+import { isHeartCheck } from '../../engine/heart-words.js';
+import { isCheckRecord, isPlacement, isQuestDetail, rebuildQuestDetail } from '../../engine/quest-results.js';
 import { heroWords } from '../../profile/hero.js';
 import { esc, FONT_URL, printHtml } from '../../ui/print-pages.js';
 import { cornerFrame } from './gate.js';
@@ -16,6 +17,7 @@ const noteFor = (detail, hx) => (!detail.rebuilt ? null
   : detail.checked === 'unsure' ? REBUILT_UNSURE_NOTE : detail.checked === 'mismatch' ? hx(REBUILT_MISMATCH_NOTE) : REBUILT_NOTE);
 const TITLE = 'Entrance Quest results';
 export const CHECK_TITLE = 'Monthly check results';
+export const ASSESSMENT_TITLE = 'Assessment results';
 
 export function markChip(mark) {
   if (mark === true) return { kind: 'right', label: '✓' };
@@ -81,6 +83,11 @@ export function mount(el, ctx, params = {}) {
   const index = Number(params.check);
   const chosen = params.check !== undefined && Number.isInteger(index) ? ctx.profile.checks?.[index] : undefined;
   if (params.check !== undefined) return showCheck(body, ctx, hx, isCheckRecord(chosen) ? chosen : null);
+  if (params.assessment !== undefined) {
+    const at = Number(params.assessment);
+    const placement = Number.isInteger(at) ? ctx.profile.placements?.[at] : undefined;
+    return showAssessment(body, hx, isPlacement(placement) ? placement : null);
+  }
   const record = questRecord(ctx.profile, ctx.content, ctx.states);
   if (!record) {
     body.append(h('p', { class: 'gu-empty' }, hx("The Entrance Quest hasn't been played yet. It starts the first time she presses Play.")));
@@ -101,6 +108,25 @@ function showCheck(body, ctx, hx, detail) {
   else {
     body.append(h('h2', { class: 'gu-subtitle' }, CHECK_TITLE));
     drawResults(body, hx, detail, CHECK_TITLE);
+  }
+  return () => {};
+}
+
+function showAssessment(body, hx, placement) {
+  if (!placement) {
+    body.append(h('p', { class: 'gu-empty' }, 'That Assessment is not here.'));
+    return () => {};
+  }
+  body.append(h('h2', { class: 'gu-subtitle' }, ASSESSMENT_TITLE));
+  drawResults(body, hx, placement.detail, ASSESSMENT_TITLE);
+  const words = isHeartCheck(placement.heart) ? placement.heart.words : [];
+  if (words.length > 0) {
+    body.append(h('section', { class: 'gu-quest-section' },
+      h('h2', { class: 'gu-subtitle' }, 'Heart words'),
+      h('div', { class: 'gu-answer-line' }, words.map(( x) => {
+        const chip = markChip(x.right);
+        return h('span', { class: ['gu-answer', chip.kind] }, h('span', { class: 'gu-answer-word', lang: 'en' }, x.w), ' ', h('span', { class: 'gu-answer-mark' }, chip.label));
+      }))));
   }
   return () => {};
 }

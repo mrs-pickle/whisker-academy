@@ -1,10 +1,14 @@
 import { h } from '../../core/dom.js';
+import { dayNumber } from '../../core/dates.js';
 import { createLock } from '../../core/lock.js';
+import { shownHeart } from '../../engine/heart-words.js';
 import { accuracyBySession, masteredByUnit, minutesByWeek, newWordsRead, pointerOverTime, rereadSpeeds } from '../../engine/dashboard.js';
+import { lessonLines, nextLines, todaySummary } from '../../engine/today.js';
 import { heroWords } from '../../profile/hero.js';
 import { readSaved } from '../../profile/saved.js';
 import { barGraph, lineGraph } from '../../ui/graphs.js';
 import { cornerFrame } from './gate.js';
+import { moveLines } from './progress.js';
 
 const MS_PER_DAY = 86400000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -16,20 +20,9 @@ export const shortDate = (day) => {
 
 const pct = (v) => `${Math.round(v * 100)}%`;
 
-export const DASHBOARD_LINKS = Object.freeze([
-  ['progress', 'Progress'],
-  ['quest-results', 'Quest results'],
-  ['report', 'Tutor report'],
-  ['settings', 'Settings'],
-  ['soundcheck', 'Sound check'],
-  ['instant', 'Words'],
-  ['letters', 'Letters'],
-  ['passes', 'Passes'],
-  ['pages', 'Pages'],
-  ['backup', 'Backup'],
-  ['settings', 'Start over'],
-  ['about', 'About'],
-].map((entry) => Object.freeze(entry)));
+export const SMALL_GRAPHS = Object.freeze(['minutes', 'accuracy', 'pointer']);
+
+export const EMPTY_LINE = "After her first session you'll see her progress here.";
 
 export function dashboardGraphs({ profile, states, content, day, hx = (text) => text }) {
   const weeks = minutesByWeek(profile, day);
@@ -54,10 +47,11 @@ export function dashboardGraphs({ profile, states, content, day, hx = (text) => 
     },
     {
       id: 'accuracy', title: 'Accuracy per session',
-      note: hx('The share of answers right in each of her latest sessions. A day with no answers (only passes or self-checks) has no reading: it is a gap, not 0.'),
+      note: hx('The share of answers right in each of her latest sessions. A day she practiced with nothing to score (only passes or self-checks) shows as a light band: a practice day, not 0.'),
+      ...(accuracy.some((a) => a.accuracy === null) ? { legend: ([['graph-practice', 'Practice day, nothing to score']]) } : {}),
       svg: accuracy.some((a) => a.accuracy !== null) ? lineGraph(accuracy.map((a) => ({
-        label: shortDate(a.day), value: a.accuracy, tip: `${shortDate(a.day)}: ${a.accuracy === null ? 'no answers that day' : `${pct(a.accuracy)} right`}`,
-      })), { max: 1, fmt: pct, title: 'Accuracy per session' }) : null,
+        label: shortDate(a.day), value: a.accuracy, tip: `${shortDate(a.day)}: ${a.accuracy === null ? 'a practice day, with nothing to score' : `${pct(a.accuracy)} right`}`,
+      })), { max: 1, fmt: pct, title: 'Accuracy per session', nullBand: true }) : null,
     },
     {
       id: 'mastered', title: 'Words mastered, by unit',
@@ -85,7 +79,7 @@ export function dashboardGraphs({ profile, states, content, day, hx = (text) => 
     },
     {
       id: 'rereads', title: 'Reread speed (practiced text)',
-      note: hx('Words per minute when she rereads a story page she has read before, timed by the co-pilot. Practiced text reads faster than new text; this is not the check\'s speed.'),
+      note: hx('Words per minute when she rereads a story page she has read before, timed by the grown-up helper. Practiced text reads faster than new text; this is not the check\'s speed.'),
       svg: rereads.length > 0 ? lineGraph(rereads.map((r) => ({ label: shortDate(r.day), value: r.wpm, tip: `${shortDate(r.day)}: ${Math.round(r.wpm)} words a minute, practiced text` })),
         { title: 'Reread speed, practiced text, words per minute' }) : null,
     },
@@ -95,10 +89,10 @@ export function dashboardGraphs({ profile, states, content, day, hx = (text) => 
     let high = Math.max(...pointer.map((p) => p.lesson)) + 2;
     if ((high - low) % 2 === 1) high += 1;
     graphs.push({
-      id: 'pointer', title: 'Lesson pointer over time',
-      note: hx('The lesson she was taught up to, from the day each change was saved.'),
+      id: 'pointer', title: 'Lesson over time',
+      note: hx('Her lesson, from the day each change was saved.'),
       svg: lineGraph(pointer.map((p) => ({ label: shortDate(p.day), value: p.lesson, tip: `${shortDate(p.day)}: lesson ${p.lesson}` })),
-        { min: low, max: high, step: true, title: 'Lesson pointer over time' }),
+        { min: low, max: high, step: true, title: 'Lesson over time' }),
     });
   }
   return graphs;
@@ -127,22 +121,86 @@ export function mount(el, ctx, params = {}) {
       .catch((err) => console.error('The students could not be read', err));
   }
 
-  const name = typeof ctx.profile?.princessName === 'string' ? ctx.profile.princessName.trim() : '';
-  const graphs = dashboardGraphs({ profile: ctx.profile, states: ctx.states, content: ctx.content, day: ctx.day, hx });
+  const day = Number.isFinite(ctx.day) ? ctx.day : dayNumber(new Date());
+  const t = todaySummary({ profile: ctx.profile, settings: ctx.settings, content: ctx.content, day });
+
+  const allMoves = moveLines(ctx.profile);
+  const lesson = h('section', { class: 'gu-setting gu-today-lesson', 'data-today': 'lesson' },
+    h('p', { class: 'gu-today-big' }, `Lesson ${t.lesson} of ${t.of}`),
+    t.concept ? h('p', { class: 'gu-today-concept' }, t.concept) : null,
+    h('div', { class: 'gu-today-bar', role: 'progressbar', 'aria-label': `Lesson ${t.lesson} of ${t.of}`,
+      'aria-valuemin': '1', 'aria-valuemax': String(t.of), 'aria-valuenow': String(t.lesson) },
+    h('span', { class: 'gu-today-fill', style: { width: `${Math.round(t.share * 100)}%` } })),
+    lessonLines(t).map((line) => h('p', { class: 'gu-today-line' }, hx(line))),
+    allMoves.length < 2 ? null : h('details', { class: 'gu-today-moves' },
+      h('summary', {}, 'Every move'),
+      h('ul', { class: 'gu-list gu-moves' }, allMoves.map((line) => h('li', {}, line)))),
+    h('button', { type: 'button', class: 'gu-button gu-change-lesson', onClick: () => go('grownup/level', { unlocked: true }) }, 'Change lesson'));
+
+  const tile = (id, title, ...lines) => h('section', { class: 'gu-tile', 'data-tile': id }, h('h2', { class: 'gu-tile-title' }, title), ...lines);
+  const minutes = ( n) => `${n} minute${n === 1 ? '' : 's'}`;
+  const sessions = ( n) => `${n} session${n === 1 ? '' : 's'}`;
+  const tiles = h('div', { class: 'gu-tiles' },
+    tile('week', 'This week',
+      h('p', {}, sessions(t.week.sessions)),
+      h('p', {}, minutes(t.week.minutes)),
+      t.week.passOnly > 0 ? h('p', { class: 'gu-hint' }, hx(`${t.week.passOnly} with nothing to score (only passes or self-checks): still a day she practiced.`)) : null,
+      h('p', { class: 'gu-hint' }, 'Since Sunday.')),
+    tile('accuracy', 'Accuracy',
+      h('p', {}, `Last session: ${t.accuracy.last === null ? 'nothing to score' : pct(t.accuracy.last)}`),
+      h('p', {}, `This week: ${t.accuracy.week === null ? 'nothing to score' : `${pct(t.accuracy.week)} on average`}`),
+      h('p', { class: 'gu-hint' }, `Move-up line: ${pct(t.accuracy.line)}.`)),
+    tile('waiting', 'Waiting',
+      t.waiting.passes + t.waiting.carried === 0 ? h('p', {}, 'Nothing waiting.') : [
+        h('p', {}, `${t.waiting.passes} pass${t.waiting.passes === 1 ? '' : 'es'} to retry`),
+        h('p', {}, `${t.waiting.carried} item${t.waiting.carried === 1 ? '' : 's'} carried forward, back until right`),
+      ],
+      h('button', { type: 'button', class: 'gu-button gu-small gu-see-passes', onClick: () => go('grownup/passes', { unlocked: true }) }, 'See the list')));
+
+  const checkMessage = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
+  const next = h('section', { class: 'gu-setting gu-today-next', 'data-today': 'next' },
+    h('h2', { class: 'gu-setting-label' }, 'Next step'),
+    h('ul', { class: 'gu-list gu-next' },
+      nextLines(t).map((line) => h('li', {}, hx(line))),
+      t.next.checkReady ? h('li', { class: 'gu-check-ready' },
+        h('p', { class: 'gu-note' }, 'Monthly check is ready'),
+        h('p', { class: 'gu-hint' }, hx('She hears it as "Read to Kitty": about 10 minutes, with you beside her to mark each word. Nothing is lost by waiting.')),
+        h('button', { type: 'button', class: 'gu-button gu-primary gu-check-start', onClick: () => {
+          if (!ctx.settings?.copilot) {
+            checkMessage.textContent = hx('Turn on "A grown-up helper plays with her" in More settings first: you mark each word as she reads.');
+            return;
+          }
+          go('check');
+        } }, 'Start'),
+        checkMessage) : null,
+      t.next.learning.length === 0 ? null : h('li', { class: 'gu-next-heart' },
+        `${hx('Heart words being taught:')} ${t.next.learning.map(shownHeart).join(', ')}. `,
+        h('button', { type: 'button', class: 'gu-button gu-small', onClick: () => go('grownup/instant', { unlocked: true }) }, 'See them'))));
+
+  const graphs = dashboardGraphs({ profile: ctx.profile, states: ctx.states, content: ctx.content, day, hx });
+  const graphBox = (g) => h('section', { class: 'gu-setting gu-graph', 'data-graph': g.id },
+    h('h2', { class: 'gu-setting-label' }, g.title),
+    h('p', { class: 'gu-help' }, g.note),
+    g.svg ? [
+      g.legend ? h('p', { class: 'gu-legend' }, g.legend.map(([cls, words]) => h('span', { class: 'gu-legend-item' }, h('span', { class: `gu-legend-swatch ${cls}`, 'aria-hidden': 'true' }), words))) : null,
+      svgNode(g.svg),
+    ] : h('p', { class: 'gu-empty' }, 'Nothing to show yet.'));
+  const small = graphs.filter((g) => SMALL_GRAPHS.includes(g.id));
+  const more = graphs.filter((g) => !SMALL_GRAPHS.includes(g.id));
+
   body.append(
     switcher,
-    h('p', {}, hx(`${name ? `${name}'s` : 'Her'} practice at a glance, from what the game has saved. Only grown-ups see this page; nothing on it reaches her screen or her pages.`)),
-    ...graphs.map((g) => h('section', { class: 'gu-setting gu-graph', 'data-graph': g.id },
-      h('h2', { class: 'gu-setting-label' }, g.title),
-      h('p', { class: 'gu-help' }, g.note),
-      g.svg ? [
-        g.legend ? h('p', { class: 'gu-legend' }, g.legend.map(([cls, words]) => h('span', { class: 'gu-legend-item' }, h('span', { class: `gu-legend-swatch ${cls}`, 'aria-hidden': 'true' }), words))) : null,
-        svgNode(g.svg),
-      ] : h('p', { class: 'gu-empty' }, 'Nothing to show yet.'))),
-    h('section', { class: 'gu-setting', 'data-setting': 'links' },
-      h('h2', { class: 'gu-setting-label' }, 'More for grown-ups'),
-      h('div', { class: 'gu-row gu-links' }, DASHBOARD_LINKS.map(([screen, words]) => h('button', { type: 'button', class: 'gu-button', 'data-link': screen,
-        onClick: () => go(`grownup/${screen}`, { unlocked: true }) }, words)))));
+    lesson,
+    ...(t.anySessions ? [
+      tiles,
+      next,
+      h('div', { class: 'gu-today-graphs' }, small.map(graphBox)),
+      more.length === 0 ? null : h('details', { class: 'gu-more-graphs' }, h('summary', {}, 'More graphs'), more.map(graphBox)),
+    ] : [
+      h('p', { class: 'gu-empty gu-today-empty' }, hx(EMPTY_LINE)),
+      t.next.checkReady || t.next.learning.length > 0 ? next : null,
+    ]).filter((node) => node !== null),
+    h('p', { class: 'gu-hint' }, hx('Only grown-ups see this page; nothing on it reaches her screen or her pages.')));
   return () => {};
 }
 

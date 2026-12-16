@@ -1,12 +1,19 @@
 import { h } from '../../core/dom.js';
+import { dayNumber } from '../../core/dates.js';
 import { heartIndexes } from '../../curriculum/decodable.js';
+import { heartAtTesting, heartRow, shownHeart, withHeartStatus } from '../../engine/heart-words.js';
 import { storyNeeds } from '../../engine/story-place.js';
 import { heroWords } from '../../profile/hero.js';
 import { CUSTOM_WORD, CUSTOM_WORD_MAX } from '../../profile/profile.js';
 import { cornerFrame } from './gate.js';
+import { backToSkills, playBlock, rowsFor } from './skills.js';
+
+const shortDate = (day) => new Date(day * 86400000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 
-const STATUSES = ([['none', 'Not on her list'], ['learning', 'Learning'], ['known', 'Known']]);
+export const STATUS_LABELS = Object.freeze({ none: 'Not on her list', learning: 'Learning', known: 'Known', tutor: 'Known by tutor' });
+export const HOW_LABELS = Object.freeze({ tested: 'read right in the Assessment', sampled: 'not asked; nearly all the Assessment\'s heart words were read right', play: 'read right on two days in play', tutor: 'marked by the tutor', before: 'known before this update (marked by hand, not tested)' });
+const RESULT_LABELS = Object.freeze({ right: 'right', helped: 'with help', missed: 'not yet' });
 const SHOW = ([['all', 'All words'], ['known', 'Known'], ['learning', 'Learning'], ['none', 'Not on her list']]);
 
 export function filterInstantLibrary(lib, query) {
@@ -33,16 +40,26 @@ export function customWordProblem(text, lib, custom, hx = (text) => text) {
   return null;
 }
 
-export function addCustomInstant(profile, text, status) {
+export function addCustomInstant(profile, text, status, day = 0) {
   const word = typedWord(text);
   const custom = profile.customInstant ?? [];
-  return { ...profile, customInstant: custom.includes(word) ? [...custom] : [...custom, word], instant: setInstantStatus(profile.instant, word, status) };
+  return { ...withHeartStatus(profile, word, status, day), customInstant: custom.includes(word) ? [...custom] : [...custom, word] };
 }
 
 export function removeCustomInstant(profile, word) {
-  const { customInstant, ...rest } = profile;
-  const kept = (customInstant ?? []).filter((w) => w !== word);
-  return { ... (rest), instant: setInstantStatus(profile.instant, word, 'none'), ...(kept.length > 0 ? { customInstant: kept } : {}) };
+  const { customInstant, ...rest } = (withHeartStatus( (profile), word, 'none', 0));
+  const kept = (customInstant ?? []).filter(( w) => w !== word);
+  return ({ ...rest, ...(kept.length > 0 ? { customInstant: kept } : {}) });
+}
+
+export function heartFacts(row, dateOf = shortDate) {
+  const parts = [];
+  if (row.status !== 'none') {
+    parts.push(row.tries === 0 ? 'Not practised yet' : `Practised ${row.more ? `${row.tries}+` : row.tries} ${row.tries === 1 ? 'time' : 'times'}`);
+    if (row.lastResult) parts.push(`last: ${RESULT_LABELS[row.lastResult]}${row.lastDay === null ? '' : `, ${dateOf(row.lastDay)}`}`);
+  }
+  if (row.how) parts.push(`Known: ${HOW_LABELS[row.how]}${row.knownDay === null ? '' : `, ${dateOf(row.knownDay)}`}`);
+  return parts.join(' · ');
 }
 
 export function heartParts(iw, taughtUpTo) {
@@ -52,17 +69,25 @@ export function heartParts(iw, taughtUpTo) {
 
 const COMMONNESS = Object.freeze({ 1: 'very common word', 2: 'common word', 3: 'less common word' });
 
-const shown = (w) => (w === 'i' ? 'I' : w);
+const shown = shownHeart;
 
-export function storyNote(needs, hx = (text) => text) {
+export const MANY_WAITING = 4;
+export const FASTER = 'That can take a few weeks. To start her story sooner, retake the Assessment (Settings > Level): its heart-word check makes the words she already reads Known. Or, if her tutor is sure of a word, use More options > Tutor says known.';
+
+export function storyNote(needs, hx = (text) => text, instant = {}) {
   if (needs.length === 0) return null;
-  return `Story time needs these words marked Known: ${needs.map(shown).join(', ')}. ${hx('Until then her story waits.')}`;
+  const learning = needs.filter((w) => instant[w] === 'learning');
+  const off = needs.filter((w) => instant[w] !== 'learning');
+  const parts = [];
+  if (learning.length > 0) parts.push(`${hx('Her story waits for words she is learning:')} ${learning.map(shown).join(', ')}. ${hx('The game is teaching them; each becomes Known once she reads it right on two different days.')}${learning.length >= MANY_WAITING ? ` ${hx(FASTER)}` : ''}`);
+  if (off.length > 0) parts.push(`${hx(learning.length > 0 ? 'It also needs words not on her list:' : 'Her story waits for words not on her list:')} ${off.map(shown).join(', ')}. ${hx('Add them to her list so the game teaches them.')}`);
+  return parts.join(' ');
 }
 
 export function storyNoteBox(ctx) {
   const el = h('p', { class: 'gu-warning gu-story-needs', role: 'status' });
   const draw = () => {
-    const note = storyNote(storyNeeds(ctx.content, ctx.profile, ctx.settings), heroWords(ctx));
+    const note = storyNote(storyNeeds(ctx.content, ctx.profile, ctx.settings), heroWords(ctx), ctx.profile?.instant ?? {});
     el.textContent = note ?? '';
     el.hidden = note === null;
   };
@@ -76,6 +101,7 @@ export function mount(el, ctx, params = {}) {
   const hx = heroWords(ctx);
 
   const lib = ctx.content.instant ?? [];
+  const day = () => (Number.isFinite(ctx.day) ? ctx.day : dayNumber(new Date()));
   let show = 'all';
   const status = h('p', { class: 'gu-saved', role: 'status', 'aria-live': 'polite' });
   const counts = h('p', { class: 'gu-counts' });
@@ -84,7 +110,10 @@ export function mount(el, ctx, params = {}) {
   const statusOf = (w) => ctx.profile.instant[w] ?? 'none';
   const drawCounts = () => {
     const values = Object.values(ctx.profile.instant);
-    counts.textContent = `${hx('On her list:')} ${values.filter((v) => v === 'known').length} known, ${values.filter((v) => v === 'learning').length} learning.`;
+    const byTutor = Object.keys(ctx.profile.instant).filter((w) => ctx.profile.instant[w] === 'known' && ctx.profile.heartNotes?.[w]?.how === 'tutor').length;
+    const tested = heartAtTesting(ctx.profile);
+    counts.textContent = `${hx('On her list:')} ${values.filter((v) => v === 'known').length} known${byTutor > 0 ? ` (${byTutor} by the tutor)` : ''}, ${values.filter((v) => v === 'learning').length} learning.${
+      tested ? ` ${hx(`At testing (${shortDate(tested.day)}): ${tested.right} of ${tested.of} read right.`)}` : ''}`;
   };
 
   const save = async (done) => {
@@ -98,32 +127,48 @@ export function mount(el, ctx, params = {}) {
   };
 
   const row = (iw) => {
-    const group = h('div', { class: 'gu-segmented', role: 'group', 'aria-label': shown(iw.w) });
-    const draw = () => group.replaceChildren(...STATUSES.map(([value, label]) => h('button', {
-      type: 'button', class: 'gu-choice', 'aria-pressed': String(statusOf(iw.w) === value),
-      onClick: () => {
-        ctx.profile = { ...ctx.profile, instant: setInstantStatus(ctx.profile.instant, iw.w, value) };
-        draw();
-        drawCounts();
-        needs.draw();
-        return save(`Saved: ${shown(iw.w)} ${hx(`is ${label.toLowerCase()}.`)}`);
-      },
-    }, hx(label))));
+    const facts = h('span', { class: 'gu-heart-facts' });
+    const badge = h('span', { class: 'gu-status' });
+    const actions = h('div', { class: 'gu-instant-actions' });
+    const set = (value, done) => {
+      ctx.profile = withHeartStatus(ctx.profile, iw.w, value, day());
+      draw();
+      drawCounts();
+      needs.draw();
+      return save(`Saved: ${shown(iw.w)} ${hx(done)}`);
+    };
+    const draw = () => {
+      const r = heartRow(iw.w, ctx.profile, ctx.states ?? new Map());
+      badge.textContent = hx(STATUS_LABELS[r.status]);
+      badge.setAttribute('data-status', r.status);
+      facts.textContent = heartFacts(r);
+      const kids = [];
+      if (r.status === 'none') {
+        kids.push(h('button', { type: 'button', class: 'gu-button', onClick: () => set('learning', 'is on her list as learning.') }, hx('Add to her list')));
+      } else {
+        const known = r.status === 'known' || r.status === 'tutor';
+        kids.push(h('details', { class: 'gu-more' }, h('summary', {}, 'More options'),
+          h('div', { class: 'gu-row gu-wrap' },
+            known
+              ? h('button', { type: 'button', class: 'gu-button', onClick: () => set('learning', 'is learning again.') }, 'Back to learning')
+              : h('button', { type: 'button', class: 'gu-button', onClick: () => set('known', 'is known (by the tutor).') }, 'Tutor says known'),
+            h('button', { type: 'button', class: 'gu-button', onClick: () => set('none', 'is off her list.') }, hx('Take off her list')))));
+      }
+      if ('custom' in iw) {
+        kids.push(h('button', { type: 'button', class: 'gu-button gu-remove', onClick: () => {
+          ctx.profile = removeCustomInstant(ctx.profile, iw.w);
+          drawList();
+          drawCounts();
+          return save(`Saved: ${iw.w} ${hx('is off her list.')}`);
+        } }, 'Remove'));
+      }
+      actions.replaceChildren(...kids);
+    };
     draw();
-    if ('custom' in iw) {
-      const remove = h('button', { type: 'button', class: 'gu-button gu-remove', onClick: () => {
-        ctx.profile = removeCustomInstant(ctx.profile, iw.w);
-        drawList();
-        drawCounts();
-        return save(`Saved: ${iw.w} ${hx('is off her list.')}`);
-      } }, 'Remove');
-      return h('div', { class: 'gu-instant-row gu-custom' }, h('span', { class: 'gu-word' }, iw.w), h('span', { class: 'gu-facts' }, 'added by you'),
-        h('div', { class: 'gu-instant-actions' }, group, remove));
-    }
-    const word = h('span', { class: 'gu-word' }, heartParts(iw, ctx.settings.taughtUpTo).map(({ g, heart }) =>
+    const word = 'custom' in iw ? h('span', { class: 'gu-word' }, iw.w) : h('span', { class: 'gu-word' }, heartParts(iw, ctx.settings.taughtUpTo).map(({ g, heart }) =>
       h('span', { class: heart ? 'gu-heart' : null }, iw.w === 'i' ? 'I' : g)));
-    const facts = [COMMONNESS[iw.band] ?? 'word', iw.ufli === null ? null : `UFLI lesson ${iw.ufli}`].filter(Boolean).join(' · ');
-    return h('div', { class: 'gu-instant-row' }, word, h('span', { class: 'gu-facts' }, facts), group);
+    const about = 'custom' in iw ? 'added by you' : [COMMONNESS[iw.band] ?? 'word', iw.ufli === null ? null : `UFLI lesson ${iw.ufli}`].filter(Boolean).join(' · ');
+    return h('div', { class: ['gu-instant-row', 'custom' in iw && 'gu-custom'] }, word, h('span', { class: 'gu-facts' }, about), badge, facts, actions);
   };
 
   const addOffer = () => {
@@ -133,12 +178,12 @@ export function mount(el, ctx, params = {}) {
     if (problem !== null) return [h('p', { class: 'gu-hint' }, problem)];
     return [
       h('button', { type: 'button', class: 'gu-button gu-primary', onClick: () => {
-        ctx.profile = addCustomInstant(ctx.profile, word, 'learning');
+        ctx.profile = addCustomInstant(ctx.profile, word, 'learning', day());
         drawList();
         drawCounts();
         return save(`Saved: ${word} is learning.`);
       } }, `Add "${word}"`),
-      h('p', { class: 'gu-hint' }, `"${word}" ${hx("is not in the library. Added, it shows without heart marks and counts in Progress. She can't practice it in the word charm yet.")}`),
+      h('p', { class: 'gu-hint' }, `"${word}" ${hx("is not in the library. Added, it shows without heart marks and counts in Practice and checks. She can't practice it in the word charm yet.")}`),
     ];
   };
 
@@ -156,8 +201,12 @@ export function mount(el, ctx, params = {}) {
   };
   const draw = drawList;
 
+  const played = rowsFor(ctx).find((r) => r.id === 'heart');
   body.append(
-    h('p', {}, hx("Mark the instant words she has been taught. Only known words appear in what she reads; learning words are practiced in the word charm. The heart parts, the letters she learns by heart at her current lesson, are underlined.")),
+    backToSkills(ctx),
+    ...(played ? [playBlock(played, hx)] : []),
+    h('h2', { class: 'gu-subtitle' }, 'Every heart word'),
+    h('p', {}, hx("Heart words come onto her list as Learning, and the game teaches them in the word charm. A word becomes Known when she reads it right, without help and before hearing it, on two different days since she last missed it, or reads it right in the Assessment's heart-word check. Only known words appear in what she reads. If her tutor is sure she knows a word, open More options. The heart parts, the letters she learns by heart at her current lesson, are underlined.")),
     h('p', { class: 'gu-hint' }, 'Beside each word: how common it is (very common is the first 100 of the 300 most common words, common the next 100, less common the last 100), and the UFLI lesson that teaches it as a heart word, when there is one.'),
     h('div', { class: 'gu-row gu-wrap' }, search, filter),
     counts,

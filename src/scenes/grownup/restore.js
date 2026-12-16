@@ -1,16 +1,32 @@
 import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
-import { checkBackup, importBackup } from '../../profile/backup.js';
+import { checkBackup, exportBackup, importBackup, previewBackup } from '../../profile/backup.js';
 import { heroWords } from '../../profile/hero.js';
 import { readSaved } from '../../profile/saved.js';
-import { MAX_STUDENTS } from '../../profile/students.js';
+import { MAX_STUDENTS, SAFETY_COPY_KEY } from '../../profile/students.js';
 import { switchStudent } from '../../profile/switch-student.js';
+import { askGrownUp } from './gate.js';
+
+const MS_PER_DAY = 86400000;
+
+export { SAFETY_COPY_KEY };
+
+export const isoDay = (day) => new Date(day * MS_PER_DAY).toISOString().slice(0, 10);
+
+const dateWords = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+export function previewLines({ saved, students }) {
+  const lines = students.map((x) => `${x.name || 'A student with no name yet'}: ${x.lesson === null ? 'no lesson set' : `Lesson ${x.lesson}`}, ${
+    x.lastPlayed === null ? 'no sessions yet' : `last played ${dateWords(x.lastPlayed * MS_PER_DAY)}`}.`);
+  lines.push(saved ? `Backup saved ${dateWords(Date.parse(`${saved}T00:00:00Z`))}.` : "Saved by an older version of the game, which didn't record the day.");
+  return lines;
+}
 
 export const EMPTY_BACKUP = 'This backup has no progress in it; restoring it removes her progress here.';
 
 export const restoreQuestion = (name, { hasProgress = true } = {}, hx = ( text) => text) => (hasProgress
-  ? `Restore "${name}"? ${hx('It replaces her progress, the settings (including the grown-up PIN) and the recordings in this browser with the ones in the file.')}`
-  : `Restore "${name}"? ${hx(EMPTY_BACKUP)} It also replaces the settings (including the grown-up PIN) and the recordings in this browser with the ones in the file.`);
+  ? `Restore "${name}"? ${hx('It replaces her progress, the settings (including the grown-up PIN) and the recordings here with the ones in the file.')}`
+  : `Restore "${name}"? ${hx(EMPTY_BACKUP)} It also replaces the settings (including the grown-up PIN) and the recordings here with the ones in the file.`);
 
 export const RESTORED_MESSAGE = 'Backup restored. Her progress, the settings and the recordings are back. The grown-up PIN is now the one from the backup, so use that PIN from now on.';
 
@@ -54,14 +70,65 @@ export async function restoreInto(ctx, target, text) {
   return importBackup(ctx.store, text, { keepPin: target.keepPin });
 }
 
-export function restoreControls(ctx, { needsPin = false, onRestored } = {}) {
+export async function keepSafetyCopy(ctx) {
+  const where = ctx.store.base ?? ctx.store;
+  const saved = isoDay(Number.isFinite(ctx.day) ? ctx.day : Math.floor(Date.now() / MS_PER_DAY));
+  const text = await exportBackup(where, { saved });
+  const checked = checkBackup(text);
+  if (!checked.ok || !checked.hasProgress) {
+    await where.del(SAFETY_COPY_KEY);
+    return false;
+  }
+  await where.set(SAFETY_COPY_KEY, { saved, text });
+  return true;
+}
+
+export async function readSafetyCopy(ctx) {
+  const value = await (ctx.store.base ?? ctx.store).get(SAFETY_COPY_KEY);
+  const text = value !== null && typeof value === 'object' ? value.text : undefined;
+  const checked = checkBackup(text);
+  const preview = previewBackup(text);
+  if (!checked.ok || !preview) return null;
+  const target = checked.kind === 'device'
+    ? { how: 'device', id: null, label: 'Put it back', keepPin: false }
+    : { how: 'replace', id: null, label: 'Put it back', keepPin: false };
+  return { text: (text), lines: previewLines(preview), target };
+}
+
+export async function applyRestore(ctx, target, text, { safety = true } = {}) {
+  let kept = false;
+  if (safety) {
+    try {
+      kept = await keepSafetyCopy(ctx);
+    } catch (err) {
+      console.error('The safety copy could not be made', err);
+      return { ok: false, reason: "A safety copy of the progress here couldn't be made, so nothing was changed." };
+    }
+  }
+  const result = await restoreInto(ctx, target, text);
+  if (!result.ok) return result;
+  if (target.how === 'device') await ctx.store.reload?.();
+  const saved = await readSaved(ctx.store);
+  ctx.settings = saved.settings;
+  ctx.profile = saved.profile;
+  ctx.states = saved.states;
+  ctx.today = saved.today;
+  ctx.pages = null;
+  await ctx.audio.reloadOverrides();
+  await ctx.save();
+  return { ok: true, kept };
+}
+
+export const SAFETY_KEPT = 'The progress from before the restore is kept on this device: "Put back the progress from before the last restore" on Backup & restore brings it back.';
+
+export function restoreControls(ctx, { needsPin = false, onRestored, label = 'Choose a backup file' } = {}) {
   const hx = heroWords(ctx);
   const lock = createLock();
   const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
   const confirmBox = h('div', { class: 'gu-confirm', hidden: true });
   let picked = null;
 
-  const input = (h('input', { type: 'file', class: 'gu-file', hidden: true, accept: '.json,application/json',
+  const input = (h('input', { type: 'file', class: 'gu-file', hidden: true,
     onChange: () => { pick(input.files?.[0] ?? null).catch((err) => console.error('The backup file could not be checked', err)); } }));
 
   const pick = (file) => lock.run(async () => {
@@ -85,39 +152,38 @@ export function restoreControls(ctx, { needsPin = false, onRestored } = {}) {
     const targets = await restoreTargets(ctx, checked);
     const question = checked.kind === 'device' ? deviceQuestion(file.name, checked.students)
       : targets.length > 1 || targets[0].keepPin ? studentQuestion(file.name, checked) : restoreQuestion(file.name, checked, hx);
-    confirmBox.replaceChildren(
+    const preview = previewBackup(text);
+    confirmBox.replaceChildren(...[
+      h('div', { class: 'gu-restore-preview' },
+        h('p', { class: 'gu-label' }, 'In this backup:'),
+        h('ul', {}, (preview ? previewLines(preview) : []).map((line) => h('li', {}, line)))),
       h('p', {}, question),
-      h('div', { class: 'gu-row' },
+      needsPin ? null : h('p', { class: 'gu-hint' }, "Before anything is replaced, a copy of the progress here now is kept on this device, so you can put it back. You'll be asked a grown-up's sum."),
+      h('div', { class: 'gu-row gu-wrap' },
         targets.map((target, i) => h('button', { type: 'button', class: ['gu-button', i === 0 && 'gu-primary'], 'data-restore': target.how,
           onClick: () => { restore(target); } }, target.label)),
-        h('button', { type: 'button', class: 'gu-button', onClick: () => { picked = null; confirmBox.hidden = true; } }, 'Cancel')));
+        h('button', { type: 'button', class: 'gu-button', onClick: () => { picked = null; confirmBox.hidden = true; } }, 'Cancel')),
+    ].filter((node) => node !== null));
     confirmBox.hidden = false;
     confirmBox.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   });
 
   const restore = (target) => lock.run(async () => {
     const file = picked;
+    if (!file) return;
+    if (!(await askGrownUp(ctx))) { message.textContent = 'Nothing was restored.'; return; }
     picked = null;
     confirmBox.hidden = true;
-    if (!file) return;
-    const result = await restoreInto(ctx, target, file.text);
+    const result = await applyRestore(ctx, target, file.text, { safety: !needsPin });
     if (!result.ok) { message.textContent = result.reason; return; }
-    if (target.how === 'device') await ctx.store.reload();
-    const saved = await readSaved(ctx.store);
-    ctx.settings = saved.settings;
-    ctx.profile = saved.profile;
-    ctx.states = saved.states;
-    ctx.today = saved.today;
-    ctx.pages = null;
-    await ctx.audio.reloadOverrides();
-    await ctx.save();
-    message.textContent = target.how === 'device' ? DEVICE_RESTORED : target.keepPin ? hx(RESTORED_KEPT_PIN) : hx(RESTORED_MESSAGE);
+    const done = target.how === 'device' ? DEVICE_RESTORED : target.keepPin ? hx(RESTORED_KEPT_PIN) : hx(RESTORED_MESSAGE);
+    message.textContent = result.kept ? `${done} ${SAFETY_KEPT}` : done;
     onRestored?.();
   }).catch((err) => {
     console.error('The backup could not be restored', err);
-    message.textContent = "The backup couldn't be restored in this browser window.";
+    message.textContent = "The backup couldn't be restored here.";
   });
 
-  const choose = h('button', { type: 'button', class: 'gu-button', onClick: () => input.click() }, 'Choose a backup file');
+  const choose = h('button', { type: 'button', class: 'gu-button gu-restore-choose', onClick: () => input.click() }, label);
   return { nodes: [choose, input, confirmBox, message], message };
 }

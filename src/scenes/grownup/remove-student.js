@@ -3,6 +3,7 @@ import { createArrivalGuard, createLock } from '../../core/lock.js';
 import { readSaved } from '../../profile/saved.js';
 import { removeStudent } from '../../profile/students.js';
 import { switchStudent } from '../../profile/switch-student.js';
+import { askGrownUp } from './gate.js';
 
 export const removeWarning = (name) => `This erases ${name}'s progress, place in the story, gifts, coloring pages, the settings made for this student and the recordings of this student's names from this device. It cannot be undone. Save this student's backup file first: it can be restored later as a new student.`;
 
@@ -53,6 +54,7 @@ export function removeStudentSection(ctx, { backup }) {
   };
 
   const remove = (id, name) => lock.run(async () => {
+    if (!(await askGrownUp(ctx))) { message.textContent = `${name} was not removed.`; return; }
     box.hidden = true;
     const other = ctx.store.students().find(( s) => s.id !== id);
     if (!other) return;

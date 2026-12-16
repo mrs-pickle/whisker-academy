@@ -22,7 +22,7 @@ export function mount(el, ctx, params = {}) {
   const hx = heroWords(ctx);
   body.append(
     h('p', {}, hx("Meadowlark's World: Whisker Academy is a home practice game for reading and spelling, played with a grown-up beside her. It practices only what has been taught, in UFLI Foundations order.")),
-    h('p', {}, hx('Her names, progress and your recordings stay in this browser on this computer. Nothing is sent anywhere: there are no accounts, ads or tracking. Use Backup to keep a copy.')),
+    h('p', {}, hx('Her names, progress and your recordings stay on this device. Nothing is sent anywhere: there are no accounts, ads or tracking. Use Backup & restore to keep a copy.')),
     h('p', {}, 'Read the ', h('a', { href: PRIVACY_PAGE, target: '_blank', rel: 'noopener' }, 'Privacy policy'), ' (it opens in a new tab).'),
     h('p', {}, hx(PRINT_TIP)),
     h('p', {}, NARRATION_CREDIT),

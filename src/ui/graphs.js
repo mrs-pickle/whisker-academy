@@ -53,7 +53,7 @@ export function barGraph(items, { max, fmt = (v) => String(Math.round(v)), group
   return svg(title, markup + bars);
 }
 
-export function lineGraph(points, { min = 0, max, fmt = (v) => String(Math.round(v)), title, step = false }) {
+export function lineGraph(points, { min = 0, max, fmt = (v) => String(Math.round(v)), title, step = false, nullBand = false }) {
   const values = points.map((p) => p.value).filter((v) => v !== null);
   const top = max ?? niceMax(Math.max(1, ... (values)));
   const slot = PLOT_W / Math.max(1, points.length);
@@ -67,9 +67,11 @@ export function lineGraph(points, { min = 0, max, fmt = (v) => String(Math.round
     run += run ? (step ? `H${r1(x(i))}V${r1(py)}` : `L${r1(x(i))} ${r1(py)}`) : `M${r1(x(i))} ${r1(py)}`;
   });
   if (run) runs.push(run);
+  const bands = nullBand ? points.map((p, i) => (p.value !== null ? ''
+    : `<rect class="graph-practice" x="${r1(x(i) - slot * 0.3)}" y="${PAD.top}" width="${r1(slot * 0.6)}" height="${PLOT_H}"><title>${esc(p.tip)}</title></rect>`)).join('') : '';
   const lines = runs.map((d) => `<path class="graph-line" d="${d}"/>`).join('');
   const dots = points.map((p, i) => (p.value === null ? '' : `<circle class="graph-dot" cx="${r1(x(i))}" cy="${r1(y(p.value))}" r="5"><title>${esc(p.tip)}</title></circle>`)).join('');
-  return svg(title, markup + lines + dots);
+  return svg(title, markup + bands + lines + dots);
 }
 
 export function niceMax(n) {

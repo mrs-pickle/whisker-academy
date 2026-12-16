@@ -1,23 +1,23 @@
 import { h } from '../../core/dom.js';
 import { TINTS } from '../../core/stage.js';
-import { CHOOSABLE_LESSONS, LESSONS } from '../../curriculum/lessons.js';
+import { LESSONS } from '../../curriculum/lessons.js';
 import { HEROES, heroOf, heroWords, withHero } from '../../profile/hero.js';
-import { withTaughtLessons } from '../../profile/profile.js';
 import { MIX_IT_UP, normalizeSettings } from '../../profile/settings.js';
 import { BREAK_STYLES } from '../break.js';
-import { checkPin, cornerFrame, hashPin, isValidPin } from './gate.js';
-import { cleanName, contentNote, HERO_LABELS, NAME_MAX } from './setup.js';
+import { askGrownUp, checkPin, cornerFrame, hashPin, hasSoundCheck, isValidPin } from './gate.js';
+import { cleanName, HERO_LABELS, NAME_MAX } from './setup.js';
 import { startOverSection } from './start-over.js';
+import { closeAdultGate } from '../../ui/adult-gate.js';
 
 
 export const SETTING_HELP = Object.freeze({
-  taughtUpTo: { label: 'Taught up to UFLI lesson',
-    help: "The UFLI lesson she is on. Her tutor can set it here at any time. With Move up automatically on, the game also moves it up, one UFLI lesson at a time, after a session she does well in. Everything she reads or spells uses only patterns up to this lesson. Moving it forward here marks the heart words of each new lesson as known, and you can change them in Instant words. Moving it back hides later words from her sessions; her progress on them is kept for when it moves forward again." },
+  taughtUpTo: { label: 'Her lesson',
+    help: "The UFLI lesson she is on. Everything she reads or spells uses only patterns up to this lesson. Her tutor can move it here at any time; each move asks first, and is kept as \"set by you\" beside the game's own moves. With Move up automatically on, the game also moves her up, one UFLI lesson at a time, after a session she does well in. Moving her up here brings the heart words of each new lesson onto her heart word list (Skills > Heart words) as learning, the same as when the game moves her: the game teaches them, and a word becomes known once she reads it well. Moving her back hides later words from her sessions; her progress on them is kept for when she moves up again. Her rewards and history always stay." },
   autoMoveUp: { label: 'Move up automatically',
     help: "When she finishes a session with 85% or better, once she has met some of her current UFLI lesson's own words, the game moves her to the next UFLI lesson. The score counts only answers the game can mark, at least 10 of them: the ones she checks herself are left out, and each Pass counts as a miss. There is no daily limit: a good Play more session moves her too. Anything she missed or passed in that session comes back early in her next sessions until she gets it right. Heart words from a lesson the game moves her into are taught as learning words, not marked known. If you move her lesson back while this is on, her next good session moves her up again: turn this off to keep her where you set her." },
   sessionMinutes: { label: 'Session length',
     help: "About how long a day's adventure lasts, in active minutes, with short movement breaks between rounds." },
-  copilot: { label: 'Co-pilot (a grown-up plays with her)',
+  copilot: { label: 'A grown-up helper plays with her',
     help: "Whether a grown-up usually sits with her. On: you judge her reading with ✓ Yes, ↻ Try again or 🔊 Help. Off: she hears the word or sound said and checks herself, and those moments aren't scored. She can switch it at the start of each session." },
   sShContrast: { label: 's and sh contrasts',
     help: "On: 's' and 'sh' are put side by side as choices: listening pairs from lesson 45 (sip or ship?), sound cards, letter tiles and word chains. Off: 'sh' words are still read and spelled, but 's' is never put beside 'sh' as a choice." },
@@ -32,7 +32,7 @@ export const SETTING_HELP = Object.freeze({
   newWordPace: { label: 'New-word pace',
     help: "How many new words come into each session. Steady is the usual pace. Gentle brings fewer, for a child who likes more practice first. Quick brings more, and more again in a big lesson, for a child racing ahead; with \"Play more\" at the end of a session she can play several sessions a day, each with its own new words. Every pace uses only the lessons taught up to the one she is on: when she has met them all, she practices them until the lesson moves on." },
   cardRoutine: { label: 'Sound card routine',
-    help: "How she answers a sound card, to match her tutor's drill. \"Letter name, key word, sound\" is used only for cards with a key word (set them in Sound cards); other cards stay sound only." },
+    help: "How she answers a sound card, to match her tutor's drill. \"Letter name, key word, sound\" is used only for cards with a key word (set them in Skills > Sounds); other cards stay sound only." },
   breakStyle: { label: 'Movement break style',
     help: 'The kind of 30–60 second movement break between rounds. Mix it up plays all five in turn, so none comes back until the others have had a go. Pick one to play only that.' },
   textSpacing: { label: 'Text spacing',
@@ -42,7 +42,7 @@ export const SETTING_HELP = Object.freeze({
   muted: { label: 'Game sound',
     help: 'Off: nothing in the game plays aloud, not the narrator, the words and sounds, your recordings or the effects, and nothing waits for them. It is the same as the speaker-with-a-slash button beside the replay speaker at the top left, and it is kept on this device for both students. Pressing the replay speaker while the sound is off turns it back on.' },
   pin: { label: 'Grown-up PIN',
-    help: 'The PIN that opens this corner (4 to 8 digits). Holding the button on the gate for 3 seconds also opens it, so if you forget the PIN, open the corner that way and choose a new one here.' },
+    help: "The PIN that opens this corner (4 to 8 digits). If you forget it, tap \"Forgot your PIN?\" on the gate and answer a grown-up's sum, then choose a new PIN here. Changing the PIN asks the sum too." },
   printWords: { label: '"Words I can read" strip',
     help: 'A printed coloring page has a line along the bottom with up to 4 words she built that day, like "Words I can read: mop • net • bell". Turn it off to print the page alone.' },
   flash: { label: "Kitty's blink game",
@@ -79,8 +79,8 @@ export function newHeartWords(instant, taughtUpTo) {
   return [...new Set(words)].filter((word) => !Object.hasOwn(instant, word));
 }
 
-export async function checkPinChange({ current, next, again, hash, viaHold }) {
-  if (!viaHold && !(await checkPin(current, hash))) return "The current PIN doesn't match.";
+export async function checkPinChange({ current, next, again, hash, viaSum }) {
+  if (!viaSum && !(await checkPin(current, hash))) return "The current PIN doesn't match.";
   if (!isValidPin(next)) return 'Choose a new PIN of 4 to 8 digits.';
   if (next !== again) return "The two new PINs don't match.";
   return null;
@@ -104,7 +104,6 @@ export function mount(el, ctx, params = {}) {
   };
   const change = (key, value) => {
     ctx.settings = updateSetting(ctx.settings, key, value);
-    if (key === 'taughtUpTo') ctx.profile = withTaughtLessons(ctx.profile, ctx.settings.taughtUpTo);
     save();
   };
 
@@ -123,47 +122,24 @@ export function mount(el, ctx, params = {}) {
     return group;
   };
 
-  const lessonNotes = h('div', { class: 'gu-notes' });
-  const addedWords = [];
-  let addedCard = false;
-  const drawLessonNotes = () => {
-    const n = ctx.settings.taughtUpTo;
-    const missing = newHeartWords(ctx.profile.instant, n);
-    const beyond = contentNote(n, ctx.content);
-    lessonNotes.replaceChildren(...[
-      beyond && h('p', { class: 'gu-hint' }, beyond),
-      addedWords.length > 0 && h('p', { class: 'gu-hint' }, `Added as known: ${addedWords.join(', ')}. Change them in Instant words.`),
-      addedCard && h('p', { class: 'gu-hint' }, 'Added a ph sound card, as learning. Change it in Sound cards.'),
-      missing.length > 0 && h('p', { class: 'gu-hint' }, `Heart words up to lesson ${n} ${hx("that aren't on her Instant words list yet:")} ${missing.join(', ')}. ${hx('Mark them in Instant words once her tutor has taught them.')}`),
-    ].filter((note) => note));
-  };
-  const lesson = h('select', { class: 'gu-select', 'aria-label': SETTING_HELP.taughtUpTo.label,
-    onChange: ( e) => {
-      const before = ctx.profile;
-      change('taughtUpTo', Number( (e.target).value));
-      addedWords.push(...Object.keys(ctx.profile.instant).filter((word) => !Object.hasOwn(before.instant, word)));
-      addedCard ||= ctx.profile.deck.length > before.deck.length;
-      drawLessonNotes();
-    } },
-  CHOOSABLE_LESSONS.map((l) => h('option', { value: String(l.n), selected: l.n === ctx.settings.taughtUpTo }, `${l.n}: ${l.concept}`)));
-  drawLessonNotes();
-
-  const viaHold = ctx.cornerEntry === 'hold';
+  const viaSum = ctx.cornerEntry === 'sum';
   const pinMessage = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
   const pinField = (label, id) => h('div', { class: 'gu-field' }, h('label', { class: 'gu-label', for: id }, label),
     h('input', { class: 'gu-input', id, type: 'password', inputmode: 'numeric', maxlength: '8', autocomplete: 'off' }));
   const pinForm = h('form', { class: 'gu-pin-form', onSubmit: async ( event) => {
     event.preventDefault();
     const value = ( id) => (pinForm.querySelector(`[id="${id}"]`))?.value ?? '';
-    const problem = await checkPinChange({ current: value('gu-pin-old'), next: value('gu-pin-new'), again: value('gu-pin-new2'), hash: ctx.settings.pin, viaHold });
+    const problem = await checkPinChange({ current: value('gu-pin-old'), next: value('gu-pin-new'), again: value('gu-pin-new2'), hash: ctx.settings.pin, viaSum });
     if (problem) { pinMessage.textContent = problem; return; }
+    pinMessage.textContent = '';
+    if (!(await askGrownUp(ctx))) { pinMessage.textContent = 'The PIN was not changed.'; return; }
     ctx.settings = updateSetting(ctx.settings, 'pin', await hashPin(value('gu-pin-new')));
     for (const input of pinForm.querySelectorAll('input')) (input).value = '';
     pinMessage.textContent = 'The PIN is changed.';
     save();
   } },
-  viaHold && h('p', { class: 'gu-hint' }, "You opened the corner with the hold button, so the current PIN isn't asked for. Choose a new one."),
-  h('div', { class: 'gu-row gu-wrap' }, ...(viaHold ? [] : [pinField('Current PIN', 'gu-pin-old')]), pinField('New PIN', 'gu-pin-new'), pinField('New PIN again', 'gu-pin-new2')),
+  viaSum && h('p', { class: 'gu-hint' }, "You opened the corner with the grown-up's sum, so the current PIN isn't asked for. Choose a new one."),
+  h('div', { class: 'gu-row gu-wrap' }, ...(viaSum ? [] : [pinField('Current PIN', 'gu-pin-old')]), pinField('New PIN', 'gu-pin-new'), pinField('New PIN again', 'gu-pin-new2')),
   h('button', { type: 'submit', class: 'gu-button' }, 'Change PIN'),
   pinMessage);
 
@@ -200,8 +176,7 @@ export function mount(el, ctx, params = {}) {
 
   body.append(
     status,
-    row('taughtUpTo', lesson, lessonNotes),
-    row('autoMoveUp', segmented('autoMoveUp')),
+    h('p', { class: 'gu-hint' }, hx('Her lesson and Move up automatically are on Level.')),
     row('sessionMinutes', segmented('sessionMinutes')),
     row('newWordPace', segmented('newWordPace')),
     row('copilot', segmented('copilot')),
@@ -220,12 +195,12 @@ export function mount(el, ctx, params = {}) {
     row('pin', pinForm),
     h('section', { class: 'gu-setting', 'data-setting': 'names' },
       h('h2', { class: 'gu-setting-label' }, 'Names'),
-      h('p', { class: 'gu-help' }, hx('Her princess and her kitten, as she sees them in the game. To have the narrator say them, record them in Sound check.')),
+      h('p', { class: 'gu-help' }, hx(hasSoundCheck(ctx) ? 'Her princess and her kitten, as she sees them in the game. To have the narrator say them, record them in Sound check.' : 'Her princess and her kitten, as she sees them in the game.')),
       h('div', { 'data-setting': 'hero' },
         h('p', { class: 'gu-label' }, 'The hero'),
         heroChoices,
         h('p', { class: 'gu-help' }, hx('The hero she sees, and the word the narrator uses. Coloring pages she has already earned keep their pictures.'))),
       nameForm),
     startOverSection(ctx));
-  return () => {};
+  return () => { closeAdultGate(); };
 }

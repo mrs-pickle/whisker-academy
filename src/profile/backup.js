@@ -55,7 +55,7 @@ function dataUrlToBlob(url) {
   return new Blob([bytes], { type: match[1] });
 }
 
-export async function exportBackup(store) {
+export async function exportBackup(store, { saved } = {}) {
   const kv = Object.create(null);
   for (const key of await store.keys()) {
     if (isLocalKey(key)) continue;
@@ -73,7 +73,7 @@ export async function exportBackup(store) {
     if (blob === undefined) continue;
     blobs[id] = await blobToDataUrl(blob);
   }
-  return JSON.stringify({ format: FORMAT, version: VERSION, kv, blobs });
+  return JSON.stringify({ format: FORMAT, version: VERSION, ...(typeof saved === 'string' ? { saved } : {}), kv, blobs });
 }
 
 function parseBackup(text) {
@@ -122,6 +122,38 @@ export function checkBackup(text) {
     return { ok: true, kind: 'device', students: ids.length, hasPin, hasProgress: ids.some((id) => hasSessions(parsed.kv.get(`s:${id}:profile`))) };
   }
   return { ok: true, kind: 'student', students: 1, hasPin, hasProgress: hasSessions(parsed.kv.get('profile')) };
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const isRealDay = (s) => {
+  if (typeof s !== 'string' || !ISO_DAY.test(s)) return false;
+  const ms = Date.parse(`${s}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === s;
+};
+
+
+export function previewBackup(text) {
+  const parsed = parseBackup(text);
+  if (!parsed.ok) return null;
+  let saved = null;
+  try {
+    const top = JSON.parse( (text));
+    if (isRealDay(top.saved)) saved = top.saved;
+  } catch { }
+  const one = (profile, settings) => {
+    const days = (Array.isArray(profile?.sessions) ? profile.sessions : []).map(( x) => x?.day).filter(Number.isFinite);
+    return {
+      name: typeof profile?.princessName === 'string' ? profile.princessName.trim() : '',
+      lesson: Number.isInteger(settings?.taughtUpTo) ? settings.taughtUpTo : null,
+      lastPlayed: days.length > 0 ? Math.max(...days) : null,
+    };
+  };
+  if (parsed.kv.has(STUDENTS_KEY)) {
+    const ids = normalizeStudents(parsed.kv.get(STUDENTS_KEY)).map((x) => x.id);
+    return { saved, students: ids.map((id) => one(parsed.kv.get(`s:${id}:profile`), parsed.kv.get(`s:${id}:settings`))) };
+  }
+  return { saved, students: [one(parsed.kv.get('profile'), parsed.kv.get('settings'))] };
 }
 
 async function replaceAll(store, kv, blobs) {

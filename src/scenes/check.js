@@ -60,7 +60,7 @@ export function checkPage(profile, { pages, parts, content, states, day }) {
 export function mount(el, ctx) {
   const form = ctx.settings?.copilot ? formFor(ctx.content, ctx.settings, ctx.profile) : null;
   if (!form) {
-    ctx.router.go('grownup/progress', { unlocked: true }).catch(( err) => console.error('Progress could not open', err));
+    ctx.router.go('grownup/dashboard', { unlocked: true }).catch(( err) => console.error('Today could not open', err));
     return () => {};
   }
   const records = new Map((ctx.content.checks?.items ?? []).map(( r) => [r.w, r]));

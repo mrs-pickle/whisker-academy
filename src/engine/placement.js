@@ -1,6 +1,7 @@
 import { sentenceBlockers } from '../curriculum/decodable.js';
 import { LAST_LESSON } from '../curriculum/lessons.js';
 import { withTaughtLessons } from '../profile/profile.js';
+import { withHeartCheck } from './heart-words.js';
 import { clampTaughtUpTo } from '../profile/settings.js';
 import { LINE_MISSES, questSelection, scoreLine } from './quest-results.js';
 
@@ -64,8 +65,7 @@ export function assessmentPlan(content, level, profile) {
   if (level === null) return { lines: [], dictation: [], passage: null };
   const { lines, dictation } = questSelection(content, level);
   const bank = new Map((content.words ?? []).map((w) => [w.w, w]));
-  const instant = withTaughtLessons( ({ ...profile, instant: { ...(profile.instant ?? {}) } }), level).instant;
-  const known = new Set(Object.keys(instant).filter((w) => instant[w] === 'known'));
+  const known = new Set(Object.keys(withTaughtLessons( ({ ...profile, instant: { ...(profile.instant ?? {}) } }), level).instant));
   const passage = content.entrance?.passage;
   const fits = passage && sentenceBlockers(passage.text, { lookup: (w) => bank.get(w) ?? null, knownInstant: known, names: new Set(), taughtUpTo: level }).length === 0;
   return {
@@ -80,14 +80,16 @@ export const atLesson = (results, lesson) => results.filter((r) => Number.isFini
 
 export { isPlacement } from './quest-results.js';
 
-export function confirmNew(profile, settings, lesson) {
+
+export function confirmNew(profile, settings, lesson, { check = null, day = 0 } = {}) {
   const n = clampTaughtUpTo(lesson);
   const { assessFirst, assessFrom, ...rest } = (profile);
-  return { profile: (withTaughtLessons({ ...rest, startLesson: n }, n)), settings: { ...settings, taughtUpTo: n } };
+  return { profile: (withTaughtLessons(withHeartCheck({ ...rest, startLesson: n, instant: { ...(rest.instant ?? {}) } }, check, n, day), n)), settings: { ...settings, taughtUpTo: n } };
 }
 
-export function confirmRetake(profile, settings, lesson) {
-  if (lesson === null || clampTaughtUpTo(lesson) === settings.taughtUpTo) return { profile, settings };
-  const n = clampTaughtUpTo(lesson);
-  return { profile: (withTaughtLessons( (profile), n)), settings: { ...settings, taughtUpTo: n } };
+export function confirmRetake(profile, settings, lesson, { check = null, day = 0 } = {}) {
+  const n = lesson === null ? settings.taughtUpTo : clampTaughtUpTo(lesson);
+  const checked = (withHeartCheck( (profile), check, n, day, settings.taughtUpTo));
+  if (n === settings.taughtUpTo) return { profile: checked, settings };
+  return { profile: (withTaughtLessons( (checked), n)), settings: { ...settings, taughtUpTo: n } };
 }

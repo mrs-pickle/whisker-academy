@@ -1,5 +1,6 @@
 import { isFillKey, pagesNow } from './pages.js';
 import { newProfile } from './profile.js';
+import { SAFETY_COPY_KEY } from './students.js';
 
 
 
@@ -12,6 +13,7 @@ export const PROFILE_FATES = Object.freeze({
   customInstant: 'keep',
   startLesson: 'keep',
   heartSeededTo: 'keep',
+  heartNotes: 'keep',
   spellTier: 'reset',
   baseline: 'reset',
   baselineDetail: 'reset',
@@ -77,7 +79,7 @@ export async function startOver(ctx) {
   Object.assign(ctx, { settings: startedOverSettings(settings), profile: startedOverProfile(profile), states: new Map(), today: null, pages });
   let saved = false;
   try {
-    saved = (await ctx.save(fills.map((key) => [key, undefined]))) !== false;
+    saved = (await ctx.save([...fills, SAFETY_COPY_KEY].map((key) => [key, undefined]))) !== false;
   } finally {
     if (!saved) Object.assign(ctx, { settings, profile, states, today, pages: waiting });
   }

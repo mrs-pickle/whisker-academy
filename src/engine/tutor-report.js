@@ -1,9 +1,14 @@
 import { hasShortIE } from '../curriculum/ie-nasal.js';
+import { LAST_LESSON, LESSONS } from '../curriculum/lessons.js';
 import { heartWordsKnownByUnit, unitOf } from '../curriculum/units.js';
+import { FROM_ANSWERS, heartAtTesting, shownHeart } from './heart-words.js';
 import { checkColumns, practiceLine, practiceVsNew } from './check-table.js';
 import { reportLetterLines } from './letters.js';
 import { assessmentReport, ITEM_KINDS } from './assessment-report.js';
 import { missedPatterns, slipSummary } from './slips.js';
+import { testedAt } from './today.js';
+import { atMoveUpCap, MOVE_UP_MIN_ANSWERS, MOVE_UP_SCORE } from './auto-advance.js';
+import { skillRows, TREND_WORDS } from './skills.js';
 
 export const REPORT_DAYS = 28;
 export const MIN_TRIES = 5;
@@ -20,9 +25,10 @@ export const TUTOR_QUESTIONS = Object.freeze([
   'Which heart words does she know?',
   'About how many lessons a week?',
 ]);
+export const UFLI_LINE = "Created to align with UFLI Foundations' scope and sequence; not endorsed by UFLI.";
 export const REPORT_FOOTER = Object.freeze([
-  'Home practice, not a standardized test.',
-  "Created to align with UFLI Foundations' scope and sequence; not endorsed by UFLI.",
+  'From in-app practice. Not a diagnosis or evaluation of a learning difference.',
+  UFLI_LINE,
 ]);
 
 
@@ -74,7 +80,6 @@ export function tutorReport({ profile, states, content, settings, day }) {
     .slice(0, TOP).map(([item, t]) => ({ item, ...t }));
 
   const instant = profile?.instant ?? {};
-  const iwMastered = new Set([...states].filter(([key, s]) => key.startsWith('iw:') && s.mastered).map(([key]) => key.slice(3, key.lastIndexOf('#'))));
 
   const columns = checkColumns(profile ?? {}, content?.checks);
   const baseline = columns.filter((c) => c.kind === 'baseline');
@@ -109,6 +114,7 @@ export function tutorReport({ profile, states, content, settings, day }) {
       partPlayed: sessions.filter((s) => s.complete === false).length,
     },
     moved: gameMoves(profile, taughtUpTo, inWindow),
+    share: shareData(profile, taughtUpTo),
     checks: { columns: [...baseline, ...checks.slice(-CHECKS_SHOWN)], any: checks.length > 0, practice: practiceVsNew(profile ?? {}, content ?? {}, states) },
     patterns, ie,
     look: {
@@ -118,8 +124,9 @@ export function tutorReport({ profile, states, content, settings, day }) {
     heart: {
       known: Object.values(instant).filter((s) => s === 'known').length,
       byUnit: heartWordsKnownByUnit(instant),
-      mastered: iwMastered.size,
-      learning: Object.keys(instant).filter((w) => instant[w] === 'learning').sort(),
+      learning: Object.keys(instant).filter((w) => instant[w] === 'learning').sort().map(shownHeart),
+      atTesting: heartAtTesting(profile ?? {}),
+      how: heartHow(instant, profile?.heartNotes ?? {}),
     },
     cards: { learning: (profile?.deck ?? []).filter((c) => c?.status === 'learning').map((c) => c.g), sSh: settings.sShContrast === true },
     letters: reportLetterLines(content ?? {}, profile ?? {}, states, day),
@@ -128,15 +135,51 @@ export function tutorReport({ profile, states, content, settings, day }) {
     slips: slipSummary(profile?.slips, from, day),
     assessment: assessmentReport(profile, content),
     missed: missedPatterns(states, content, from, day),
+    skills: skillRows({ profile: profile ?? {}, states, content, day }),
+    waiting: waitingItems(profile),
+    next: {
+      lessons: LESSONS.filter((l) => l.n > taughtUpTo && l.n <= LAST_LESSON).slice(0, NEXT_LESSONS).map((l) => ({ n: l.n, concept: l.concept })),
+      autoMoveUp: settings.autoMoveUp !== false,
+      cap: atMoveUpCap( (settings), content ?? {}),
+    },
   };
 }
 
+const NEXT_LESSONS = 3;
+
+function heartHow(instant, notes) {
+  const known = Object.keys(instant).filter((w) => instant[w] === 'known');
+  const how = ( w) => notes[w]?.how ?? 'before';
+  return {
+    answers: known.filter((w) => FROM_ANSWERS.includes(how(w))).length,
+    sampled: known.filter((w) => how(w) === 'sampled').length,
+    tutor: known.filter((w) => how(w) === 'tutor').length,
+    before: known.filter((w) => how(w) === 'before').length,
+  };
+}
+
+function waitingItems(profile) {
+  const open = (Array.isArray(profile?.passes) ? profile.passes : []).filter(( r) => r?.closed === null)
+    .sort(( a, b) => b.day - a.day);
+  const pick = ( r) => ({ id: r.id, mode: r.mode });
+  return { passes: open.filter(( r) => r.untilRight !== true).map(pick), carried: open.filter(( r) => r.untilRight === true).map(pick) };
+}
+
 function gameMoves(profile, taughtUpTo, inWindow) {
-  const moves = Array.isArray(profile?.moves) ? profile.moves : [];
-  const last = moves.at(-1);
+  const all = Array.isArray(profile?.moves) ? profile.moves : [];
+  const moves = all.filter((m) => m?.by !== 'grownup');
+  const last = all.at(-1)?.by === 'grownup' ? undefined : moves.at(-1);
   const log = Array.isArray(profile?.pointerLog) ? profile.pointerLog : [];
   const since = last && log.some((p) => p?.day > last.day);
   return { movedUp: moves.filter((m) => inWindow(m?.day)).length, movedOn: last && last.to === taughtUpTo && !since ? last.day : null };
+}
+
+function shareData(profile, taughtUpTo) {
+  const tested = testedAt(profile);
+  const since = tested.day ?? -Infinity;
+  const moves = (Array.isArray(profile?.moves) ? profile.moves : []).filter(( m) => m?.day >= since);
+  const grownup = moves.filter(( m) => m.by === 'grownup').length;
+  return { tested, of: LAST_LESSON, moves: { total: moves.length, game: moves.length - grownup, grownup }, list: moves };
 }
 
 
@@ -147,7 +190,7 @@ export function reportSections(r) {
   const g = r.glance;
   const sections = [
     { title: 'At a glance', lines: [
-      `Taught up to lesson ${g.taughtUpTo}${g.unit ? ` (${g.unit})` : ''}. Spelling tier ${g.spellTier}.`,
+      `Lesson ${g.taughtUpTo}${g.unit ? ` (${g.unit})` : ''}. Spelling tier ${g.spellTier}.`,
       `Last 4 weeks: ${g.sessions} sessions, ${g.minutes} active minutes, ${g.withGrownUp} with a grown-up beside her, ${g.partPlayed} part-played.`,
     ] },
   ];
@@ -167,7 +210,7 @@ export function reportSections(r) {
       ],
     },
     lines: [...r.checks.practice.map(practiceLine), 'Only anchor rows trend. Words never practiced: a gap means remembering, not decoding.'],
-  } : { title: 'New words (monthly check)', lines: ['Not yet: the first monthly check comes 28 days after the Entrance Quest.'] });
+  } : { title: 'New words (monthly check)', lines: ['Not yet: the first monthly check comes 28 days after her starting check (the Entrance Quest or the Assessment).'] });
   sections.push({
     title: `Patterns, lessons ${PATTERNS_FROM} to ${g.taughtUpTo}`,
     table: { head: ['Lesson', 'Read', 'Spelled'], rows: [
@@ -188,13 +231,14 @@ export function reportSections(r) {
     ...r.missed.map((m) => `With ${m.label}: ${m.missed} of ${m.practiced} words${m.examples.length > 0 ? ` (${m.examples.join(', ')})` : ''}.`),
     'From her practice history, reading and spelling: what the missed words have in them, not why she missed them.',
   ] });
-  sections.push({ title: 'Heart and instant words', lines: [
-    `Known on her list: ${r.heart.known}. Mastered in play: ${r.heart.mastered}.`,
+  sections.push({ title: 'Heart words', lines: [
+    ...(r.heart.atTesting ? [`Heart words at testing: ${r.heart.atTesting.of > 0 ? `${r.heart.atTesting.right} of ${r.heart.atTesting.of}` : 'none'} read right (${dateOf(r.heart.atTesting.day)}).`] : []),
+    `Known on her list: ${r.heart.known} (${r.heart.how.answers} from her answers).`,
     ...(r.heart.byUnit.length > 0 ? [`Known by unit: ${r.heart.byUnit.map((u) => `${u.name} ${u.known}`).join('; ')}.`] : []),
     `Still learning: ${r.heart.learning.length > 0 ? r.heart.learning.join(', ') : 'none'}.`,
   ] });
   sections.push({ title: 'Sound cards', lines: [
-    `Still learning: ${r.cards.learning.length > 0 ? r.cards.learning.join(', ') : 'none'}.`,
+    `Marked "still learning" by you: ${r.cards.learning.length > 0 ? r.cards.learning.join(', ') : 'none'}.`,
     `s and sh listening: ${r.cards.sSh ? 'on' : 'off'}.`,
   ] });
   if (r.letters.length > 0) sections.push({ title: 'Letter writing', lines: r.letters });
@@ -207,8 +251,12 @@ export function reportSections(r) {
   return sections;
 }
 
-export function reportCsv(r, hx = (text) => text) {
-  const rows = [['section', 'item', 'value'], ['Report', 'From', dateOf(r.from)], ['Report', 'To', dateOf(r.to)]];
+export function reportCsv(r, hx = (text) => text, { name = '' } = {}) {
+  const who = firstName(name);
+  const rows = [['section', 'item', 'value'], ['Report', 'From', dateOf(r.from)], ['Report', 'To', dateOf(r.to)],
+    ...(who ? [['Report', 'Name', who]] : []),
+    ['Report', 'Note', NOT_A_DIAGNOSIS],
+    ...shareLines(r).map(([label, value]) => ['Summary', label, hx(value)])];
   for (const s of reportSections(r)) {
     const title = hx(s.title);
     if (s.table) {
@@ -218,6 +266,39 @@ export function reportCsv(r, hx = (text) => text) {
   }
   const q = (v) => (/[",\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
   return `${rows.map((row) => row.map(q).join(',')).join('\r\n')}\r\n`;
+}
+
+export const REPORT_NOTE = 'From in-app practice. Not a diagnosis or evaluation of a learning difference.';
+export const NOT_A_DIAGNOSIS = REPORT_NOTE;
+
+export const firstName = (typed) => (typeof typed === 'string' ? typed.trim().split(/\s+/)[0].slice(0, 24) : '');
+
+export function shareLines(r) {
+  const g = r.glance;
+  const { tested, of, moves } = r.share;
+  const lesson = Number.isInteger(tested.lesson) ? `Lesson ${tested.lesson}` : 'Not recorded';
+  const lines = [tested.kind === 'assessment'
+    ? ['Tested at', `${lesson} on ${dateOf(tested.day)} (the game's own short Assessment)`]
+    : ['Started at', `${lesson}${tested.day === null ? '' : `; Entrance Quest on ${dateOf(tested.day)}`}`]];
+  const concept = LESSONS.find((l) => l.n === g.taughtUpTo)?.concept;
+  lines.push(['Current lesson', `Lesson ${g.taughtUpTo} of ${of}${concept ? `: ${concept}` : g.unit ? ` (${g.unit})` : ''}`]);
+  lines.push([tested.kind === 'assessment' ? 'Moves since testing' : 'Moves since the start',
+    moves.total === 0 ? 'None' : `${moves.total}: ${moves.game} by the game, ${moves.grownup} by the grown-up`]);
+  lines.push(['Last 4 weeks', `${g.sessions} ${g.sessions === 1 ? 'session' : 'sessions'}, ${g.minutes} active minutes`]);
+  const trend = accuracyTrend(r);
+  lines.push(['Accuracy, last 4 weeks', trend ? `${Math.round(trend.average * 100)}% right, the average of her sessions' scores` : 'No scored answers yet']);
+  lines.push(['Heart words', `${r.heart.known} known, ${r.heart.learning.length} learning${r.heart.atTesting ? `; at testing, ${r.heart.atTesting.right} of ${r.heart.atTesting.of} read right` : ''}`]);
+  return lines;
+}
+
+export function summaryText(r, { name = '', hx = (text) => text } = {}) {
+  const who = firstName(name);
+  return [
+    `Reading practice summary, ${dateOf(r.to)}`,
+    ...(who ? [`Name: ${who}`] : []),
+    ...shareLines(r).map(([label, value]) => `${label}: ${hx(value)}`),
+    NOT_A_DIAGNOSIS,
+  ].join('\n');
 }
 
 export const reportDates = (r) => `${dateOf(r.from)} to ${dateOf(r.to)}`;
@@ -277,7 +358,7 @@ export function recommendations(r) {
   if (started && r.ie.total >= 4 && r.ie.read / r.ie.total < 0.6) out.push(`Short i and short e: ${r.ie.read} of ${r.ie.total} such words mastered for reading. Listening for the middle vowel, with the cue the tutor prefers.`);
   const swaps = r.assessment.records.flatMap((x) => x.vowelSwaps);
   if (swaps.length > 0) out.push(`Vowels in spelling (the assessment's dictation: ${swaps.slice(0, 2).map((x) => `${x.word} → ${x.built.join(' ')}`).join('; ')}): saying the word slowly and listening for the vowel before choosing its letter.`);
-  if (r.cards.learning.length > 0) out.push(`Sound cards still learning (${andList(r.cards.learning.slice(0, 6))}): keep them in the daily card drill.`);
+  if (r.cards.learning.length > 0) out.push(`Sound cards marked still learning (${andList(r.cards.learning.slice(0, 6))}): keep them in the daily card drill.`);
   if (r.heart.learning.length > 0) out.push(`Heart words still learning (${andList(r.heart.learning.slice(0, 6))}): read them in short phrases.`);
   if (r.glance.sessions < 12) out.push('Practice: about four short sessions a week keeps the review schedule on track.');
   const moved = r.moved.movedUp > 0 ? `; the game moved her up ${r.moved.movedUp === 1 ? 'once' : `${r.moved.movedUp} times`} in these four weeks` : '';
@@ -300,12 +381,15 @@ export function printReport(r, meta = {}) {
   let n = 1;
 
   sections.push({ heading: 'Reason for Report', blocks: [{ kind: 'p', text: meta.reason || DEFAULT_REASON }] });
+  const pro = new Map(proSections(r, { label: meta.label }).map((x) => [x.heading, x.blocks]));
+  const add = (from, heading) => { const blocks = pro.get(from); if (blocks) sections.push({ heading, blocks }); };
+  add('Where she is now', 'Where She Is Now');
 
   const avgMinutes = g.sessions > 0 ? Math.round(g.minutes / g.sessions) : 15;
   sections.push({ heading: 'Background', blocks: [{ kind: 'p', text: [
     "The reading game follows the tutor's lesson sequence one lesson at a time, practicing only what has been taught; the grown-up sets the lesson the tutor has reached.",
     `Sessions are short, about ${avgMinutes} active minutes, and mix sound cards, reading and spelling words, heart words and short stories.`,
-    'A grown-up sits nearby as co-pilot to listen to reading aloud and mark it. Words come back on a review schedule until they are mastered.',
+    'A grown-up helper sits nearby to listen to reading aloud and mark it. Words come back on a review schedule until they are mastered.',
     g.sessions > 0
       ? `In the four weeks of this report she practiced in ${plural(g.sessions, 'session')} on ${plural(r.days, 'day')}, ${g.withGrownUp} of them with a grown-up beside her.`
       : 'No sessions were recorded in the four weeks of this report.',
@@ -341,11 +425,12 @@ export function printReport(r, meta = {}) {
     ['All taught words', `${r.taught.read} of ${r.taught.total}`, `${r.taught.spell} of ${r.taught.total}`],
   ], note: `${r.patterns.length > 0 ? `${r.patterns.length <= LESSON_ROWS ? 'One row per lesson' : 'By unit'} from lesson ${PATTERNS_FROM}; the last row counts every taught word.` : 'Every word taught so far.'} A word counts as mastered once the review schedule has seen it right on separate days.` });
   summary.push({ kind: 'table', caption: `Table ${n++}. Heart words and sound cards`, widths: [45, 55], head: ['Area', 'Result'], rows: [
+    ...(r.heart.atTesting ? [['Heart words at testing', `${r.heart.atTesting.right} of ${r.heart.atTesting.of} read right (${dateOf(r.heart.atTesting.day)})`]] : []),
     ['Heart words known (her list)', String(r.heart.known)],
-    ['Heart words mastered in play', String(r.heart.mastered)],
+    ['Heart words known from her answers', String(r.heart.how.answers)],
     ['Heart words still learning', r.heart.learning.length > 0 ? r.heart.learning.join(', ') : 'None'],
-    ['Sound cards', `${r.deckSize - r.cards.learning.length} of ${r.deckSize} mastered`],
-    ['Sound cards still learning', r.cards.learning.length > 0 ? r.cards.learning.join(', ') : 'None'],
+    ['Sound cards (the grown-up\'s marks)', `${r.deckSize - r.cards.learning.length} of ${r.deckSize} not marked "still learning"`],
+    ['Sound cards marked still learning', r.cards.learning.length > 0 ? r.cards.learning.join(', ') : 'None'],
     ['Listening for s and sh', r.cards.sSh ? 'On' : 'Off'],
   ] });
   if (r.checks.any) {
@@ -360,7 +445,7 @@ export function printReport(r, meta = {}) {
       ['Passage', ...cols.map((c) => (c.passage.stopped ? 'not timed' : c.passage.wcpm == null ? 'not read' : `${c.passage.wcpm} wcpm, ${c.passage.errors ?? 0} missed`))],
     ], note: ['Only anchor rows trend; new words have never been practiced.', ...r.checks.practice.map(practiceLine)].join(' ') });
   } else {
-    summary.push({ kind: 'p', label: 'Monthly check', text: 'not yet taken. The first comes 28 days after the starting assessment.' });
+    summary.push({ kind: 'p', label: 'Monthly check', text: 'not yet taken. The first comes 28 days after her starting check (the Entrance Quest or the Assessment).' });
   }
   if (r.rereads.length > 0) {
     summary.push({ kind: 'table', caption: `Table ${n++}. Reread speed (practiced text)`, widths: [50, 50], head: ['Date', 'Words per minute'],
@@ -371,6 +456,7 @@ export function printReport(r, meta = {}) {
   }
   if (r.letters.length > 0) summary.push({ kind: 'p', label: 'Letter writing', text: r.letters.join(' ') });
   sections.push({ heading: 'Practice Summary', blocks: summary });
+  add('Accuracy by skill', 'Accuracy by Skill');
 
   const errors = [];
   const slipTotal = r.slips.reduce((t, s) => t + s.count, 0);
@@ -442,7 +528,7 @@ export function printReport(r, meta = {}) {
   const latest = r.assessment.records.at(-1);
   if (latest) parts.push(`On the ${latest.first ? 'starting assessment' : 'latest assessment'} (${dateOf(latest.day)}) she read ${latest.real.correct} of ${latest.real.total} real words and ${latest.nonsense.correct} of ${latest.nonsense.total} made-up words${latest.suggested !== null ? `, and lesson ${latest.suggested} was suggested` : ''}.`);
   if (r.taught.total > 0) parts.push(`Of ${r.taught.total} taught words, ${r.taught.read} are mastered for reading and ${r.taught.spell} for spelling.`);
-  parts.push(`${plural(r.heart.known, 'heart word')} ${r.heart.known === 1 ? 'is' : 'are'} known${r.cards.learning.length > 0 ? `, and ${plural(r.cards.learning.length, 'sound card')} ${r.cards.learning.length === 1 ? 'is' : 'are'} still being learned` : ', and every sound card is mastered'}.`);
+  parts.push(`${plural(r.heart.known, 'heart word')} ${r.heart.known === 1 ? 'is' : 'are'} known${r.cards.learning.length > 0 ? `, and ${plural(r.cards.learning.length, 'sound card')} ${r.cards.learning.length === 1 ? 'is' : 'are'} marked still learning` : ', and no sound card is marked still learning'}.`);
   if (r.slips.length > 0) parts.push(`Recorded slips were most often ${[...r.slips].sort((a, b) => b.count - a.count)[0].label.toLowerCase()}.`);
   const profile = [
     ['Sound cards', r.cards.learning.length > 0 ? `Learning: ${r.cards.learning.join(', ')}` : 'Secure'],
@@ -462,7 +548,11 @@ export function printReport(r, meta = {}) {
       note: 'Secure: 80% or more mastered. Developing: 50 to 79%. Learning: under 50%. Measured against her own practice only.' },
   ] });
 
+  add('Strengths, needs and next lessons', 'Strengths, Needs and Next Lessons');
+  add('Still being practised', 'Still Being Practiced');
   sections.push({ heading: 'Recommendations / Focus for Next Weeks', blocks: [{ kind: 'ol', items: recommendations(r) }] });
+  add('How to help at home', 'How to Help at Home');
+  add('About this report', 'About This Report');
   sections.push({ heading: 'Notes for the Tutor', blocks: [
     { kind: 'ul', label: 'Questions from home', items: [...TUTOR_QUESTIONS] },
     { kind: 'ruled', lines: ['Taught up to lesson:'], count: NOTE_LINES },
@@ -546,3 +636,168 @@ export function assessmentReading(a) {
   parts.push('A single sitting, so one sample of her reading rather than a measure of it.');
   return parts.join(' ');
 }
+
+
+export const METHOD_NOTE = 'Method: the game follows the UFLI Foundations lesson order, one lesson at a time. Practice is systematic (each lesson builds on the ones before) and multisensory: she hears, says, builds, reads and writes each pattern.';
+export const MOVE_UP_NOTE = `Moving up: after a session with ${pct(MOVE_UP_SCORE)} or more of at least ${MOVE_UP_MIN_ANSWERS} scored answers right, she moves up a lesson automatically. This ${pct(MOVE_UP_SCORE)} line is the app's own rule; UFLI's placement test uses about 90%.`;
+export const MASTERED_NOTE = 'Mastered: right without help on 2 different days (heart words: read right in the Assessment or on 2 days in play). Right, last 2 weeks: her share of answers right without help in play.';
+export const HOME_TIPS = Object.freeze([
+  'Sit beside her for the reading aloud. Wait 5 seconds before helping, then say "check each sound" instead of giving her the word.',
+  'Keep sessions short and regular, about four a week, and praise her effort by naming what she did. Never compare her with other children.',
+]);
+const MOVES_SHOWN = 8;
+const LIST_SHOWN = 12;
+
+
+const named = (list, max = LIST_SHOWN) => (list.length <= max ? list.join(', ') : `${list.slice(0, max).join(', ')} and ${list.length - max} more`);
+
+export function itemName({ id, mode }) {
+  const at = id.indexOf(':');
+  const kind = id.slice(0, at);
+  const name = id.slice(at + 1);
+  if (kind === 'g') return `Sound card: ${name}`;
+  if (kind === 'w') return `${mode === 'spell' ? 'Spelling' : 'Reading'}: ${name}`;
+  if (kind === 'n') return `Made-up word: ${name}`;
+  if (kind === 'iw') return `Heart word: ${name}`;
+  if (kind === 'ch') return 'A word chain';
+  if (kind === 'pa') return 'A warm-up item';
+  if (kind === 's') return 'A story line';
+  if (kind === 'q') return 'A story question';
+  return id;
+}
+
+const moveRow = (m) => [dateOf(m.day), `${m.to > m.from ? 'Up' : 'Back'} to Lesson ${m.to}`, m.by === 'grownup' ? 'A grown-up, by hand' : `The game (${pct(m.score)} that session)`];
+
+const checkCell = (c) => (c ? `${c.text} (${shortOf(c.day)})` : '—');
+
+const shareRight = (row) => (row.id !== 'story' && Number.isFinite(row.trend.now) ? (row.trend.now) / 100 : null);
+
+export function strengths(r) {
+  const out = [];
+  const rows = r.skills.filter((row) => row.id !== 'story');
+  for (const row of rows) {
+    const share = shareRight(row);
+    if (share !== null && share >= MOVE_UP_SCORE) out.push(`${row.name}: ${pct(share)} right in the last 2 weeks.`);
+  }
+  const listed = new Set(out.map((line) => line.slice(0, line.indexOf(':'))));
+  for (const row of r.skills) {
+    if (row.trend.kind !== 'up' || !Number.isFinite(row.trend.before) || listed.has(row.name)) continue;
+    out.push(row.id === 'story' ? `Story reading going up: timed rereads from ${row.trend.before} to ${row.trend.now} words a minute.`
+      : `${row.name} going up: from ${row.trend.before}% to ${row.trend.now}% right.`);
+  }
+  const at = r.heart.atTesting;
+  if (at && at.of > 0 && at.right / at.of >= 0.8) out.push(`Heart words at testing: ${at.right} of ${at.of} read right.`);
+  return out.length > 0 ? out.slice(0, 3) : ['Too early to name: there is little practice to go on yet.'];
+}
+
+export function needs(r) {
+  const out = [];
+  for (const row of r.skills) {
+    const share = shareRight(row);
+    if (share === null || share >= 0.7) continue;
+    const missed = row.trouble.slice(0, 3).map((t) => t.item);
+    out.push(`${row.name}: ${pct(share)} right in the last 2 weeks${missed.length > 0 ? `; most missed: ${missed.join(', ')}` : ''}.`);
+  }
+  for (const row of r.skills) {
+    if (row.trend.kind === 'down' && row.id !== 'story') out.push(`${row.name} going down: from ${row.trend.before}% to ${row.trend.now}% right.`);
+  }
+  if (out.length === 0 && r.look.graphemes.length > 0) out.push(`Sounds most often missed: ${r.look.graphemes.slice(0, 3).map((g) => g.item).join(', ')}.`);
+  return out.length > 0 ? out.slice(0, 3) : ['Nothing stands out in the last 4 weeks.'];
+}
+
+function homeTips(r) {
+  const middle = [];
+  if (r.heart.learning.length > 0) middle.push({ tip: 'Read the heart words she is learning together, in short phrases:', words: `${named(r.heart.learning, 5)}.` });
+  else if (r.cards.learning.length > 0) middle.push({ tip: 'Spend a minute a day on the sound cards she is still learning:', words: `${named(r.cards.learning, 6)}.` });
+  return [{ tip: HOME_TIPS[0] }, ...middle, { tip: HOME_TIPS[1] }];
+}
+
+export function proSections(r, { hx = (text) => text, label = itemName } = {}) {
+  const g = r.glance;
+  const moves = r.share.list;
+  const since = r.share.tested.kind === 'assessment' ? 'since testing' : 'since the start';
+  const sections = [];
+
+  const where = [{ kind: 'kv', rows: shareLines(r).map(([k, v]) => [k, hx(v)]) }];
+  if (moves.length > 0) {
+    const shown = moves.slice(-MOVES_SHOWN);
+    where.push({ kind: 'table', caption: hx(`Each move of her lesson ${since}`), head: ['Date', 'Move', 'Made by'], widths: [26, 32, 42], rows: shown.map(moveRow),
+      ...(shown.length < moves.length ? { note: `The latest ${shown.length} of ${moves.length} moves.` } : {}) });
+  } else where.push({ kind: 'p', text: hx(`No moves of her lesson ${since}.`) });
+  sections.push({ heading: 'Where she is now', blocks: where });
+
+  const scored = r.weeks.some((w) => w.accuracy !== null);
+  const practice = [{ kind: 'kv', rows: [
+    ['Sessions', `${g.sessions} ${g.sessions === 1 ? 'session' : 'sessions'} on ${plural(r.days, 'day')}, ${g.minutes} active minutes`],
+    ['With a grown-up beside her', `${g.withGrownUp} of ${g.sessions}`],
+    ['Left part-way', String(g.partPlayed)],
+  ].map(([k, v]) => ([hx(k), v])) }];
+  if (scored) {
+    practice.push({ kind: 'table', caption: 'Accuracy by week', head: ['Week', 'Sessions', 'Minutes', 'Accuracy'], widths: [34, 16, 16, 34],
+      rows: r.weeks.map((w) => [`${shortOf(w.from)} – ${shortOf(w.to)}`, String(w.sessions), String(w.minutes), w.accuracy === null ? '—' : pct(w.accuracy)]),
+      bars: r.weeks.map((w) => w.accuracy), barCol: 3,
+      note: 'Accuracy: the share of answers right without help in each session, averaged over the week.' });
+  }
+  sections.push({ heading: 'Practice, last 4 weeks', blocks: practice });
+
+  sections.push({ heading: 'Accuracy by skill', blocks: [{ kind: 'table', caption: hx('Each skill: her answers in play, and her checks'),
+    head: ['Skill', 'In play', 'Right, last 2 weeks', 'Trend', 'At testing', 'Latest check'], widths: [15, 20, 18, 11, 18, 18],
+    rows: r.skills.map((row) => [
+      row.name,
+      row.mastered.length + row.practising.length === 0 ? (row.id === 'story' && row.playText ? 'Stories read; no sentence judged yet' : 'Not practised yet') : `${row.mastered.length} mastered, ${row.practising.length} practising`,
+      row.id === 'story' ? (Number.isFinite(row.trend.now) ? `Latest reread: ${row.trend.now} words a minute` : '—') : shareRight(row) === null ? 'Too few answers' : `${row.trend.now}% right`,
+      TREND_WORDS[row.trend.kind],
+      checkCell(row.baseline),
+      checkCell(row.latest),
+    ]),
+    bars: r.skills.map(shareRight), barCol: 2,
+    note: hx(MASTERED_NOTE) }] });
+
+  const how = r.heart.how;
+  sections.push({ heading: 'Heart words', blocks: [{ kind: 'kv', rows: [
+    ['At testing', r.heart.atTesting ? `${r.heart.atTesting.right} of ${r.heart.atTesting.of} read right (${dateOf(r.heart.atTesting.day)})` : 'No heart-word check yet'],
+    ['Known', `${r.heart.known} (${how.answers} from her answers${how.sampled > 0 ? `, ${how.sampled} not asked as she read nearly all of the Assessment's right` : ''}, ${how.tutor} marked known by the tutor${how.before > 0 ? `, ${how.before} marked known by hand before the game tested heart words` : ''})`],
+    ['Learning', r.heart.learning.length > 0 ? `${r.heart.learning.length} — ${named(r.heart.learning)}` : '0'],
+  ].map(([k, v]) => ([k, k === 'Learning' ? v : hx(v)])) }] });
+
+  const trouble = r.skills.filter((row) => row.trouble.length > 0 && row.id !== 'story')
+    .map((row) => `${row.name}: ${row.trouble.slice(0, 4).map((t) => t.item).join(', ')}`);
+  sections.push({ heading: 'Still being practised', blocks: [{ kind: 'kv', rows: [
+    ['Passes waiting', r.waiting.passes.length > 0 ? `${r.waiting.passes.length} — ${named(r.waiting.passes.map(label), 6)}` : '0'],
+    ['Carried from a move up', r.waiting.carried.length > 0 ? `${r.waiting.carried.length} — ${named(r.waiting.carried.map(label), 6)}` : '0'],
+    ['Sound cards you marked still learning', r.cards.learning.length > 0 ? named(r.cards.learning) : 'None'],
+    ['Most missed lately', trouble.length > 0 ? trouble.join('; ') : 'Nothing missed often'],
+  ] }] });
+
+  const next = r.next.lessons.length > 0 ? r.next.lessons.map((l) => `Lesson ${l.n}${l.concept ? ` (${l.concept})` : ''}`).join(', ') : `none: Lesson ${g.taughtUpTo} is the last`;
+  const rule = !r.next.autoMoveUp ? `Moving up by itself is off: she stays at Lesson ${g.taughtUpTo} until a grown-up changes it.`
+    : r.next.cap !== null ? `Lesson ${r.next.cap} is the last lesson the game has words for, and she is there.`
+      : r.next.lessons.length > 0 ? `After a session with ${pct(MOVE_UP_SCORE)} or more right, she moves up to Lesson ${r.next.lessons[0].n}.` : '';
+  sections.push({ heading: 'Strengths, needs and next lessons', blocks: [
+    { kind: 'ul', label: 'Strengths', items: strengths(r).map(hx) },
+    { kind: 'ul', label: 'Needs', items: needs(r).map(hx) },
+    { kind: 'p', label: 'Next lessons', text: `${next}.${rule ? ` ${hx(rule)}` : ''}` },
+  ] });
+
+  sections.push({ heading: 'How to help at home', blocks: [{ kind: 'ol', items: homeTips(r).map((t) => (t.words ? `${hx(t.tip)} ${t.words}` : hx(t.tip))) }] });
+  sections.push({ heading: 'About this report', blocks: [
+    { kind: 'p', text: hx(METHOD_NOTE) },
+    { kind: 'p', text: hx(MOVE_UP_NOTE) },
+    { kind: 'p', text: UFLI_LINE },
+  ] });
+  return sections.map((section) => ({ ...section, heading: hx(section.heading) }));
+}
+
+export const PDF_TITLE = 'Reading practice report';
+
+export function pdfModel(r, { name = '', hx = (text) => text, label = itemName } = {}) {
+  const who = firstName(name);
+  return {
+    title: 'Reading Practice Report',
+    subtitle: PRINT_SUBTITLE,
+    ident: ([['Name', who || null], ['Report period', reportDates(r)], ['Date of report', fullOf(r.to)]]),
+    sections: proSections(r, { hx, label }),
+    footer: REPORT_NOTE,
+  };
+}
+

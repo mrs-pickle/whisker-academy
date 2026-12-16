@@ -7,6 +7,8 @@ export const MAX_STUDENTS = 2;
 export const STUDENTS_KEY = 'students';
 export const CURRENT_KEY = 'current';
 export const BACKUP_KEY_PREFIX = 'backup:';
+
+export const SAFETY_COPY_KEY = `${BACKUP_KEY_PREFIX}before-restore`;
 export const DEVICE_SETTINGS = Object.freeze( (['pin', 'tipsSeen', 'muted']));
 const SETTINGS_KEY = 'settings';
 const STUDENT_ID = /^s[1-9][0-9]{0,3}$/;
@@ -144,7 +146,7 @@ export async function removeStudent(base, id) {
   const entries = (await base.keys()).filter((k) => k.startsWith(prefix)).map((k) => [k, undefined]);
   const current = await base.get(CURRENT_KEY);
   const next = left.some((s) => s.id === current) ? (current) : left[0].id;
-  entries.push([STUDENTS_KEY, left], [CURRENT_KEY, next]);
+  entries.push([STUDENTS_KEY, left], [CURRENT_KEY, next], [SAFETY_COPY_KEY, undefined]);
   await base.setMany(entries);
   for (const blobId of await base.blobIds()) if (blobId.startsWith(prefix)) await base.delBlob(blobId);
   return next;

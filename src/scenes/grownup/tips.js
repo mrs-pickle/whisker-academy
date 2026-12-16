@@ -31,7 +31,7 @@ export function mount(el, ctx, params = {}) {
     h('p', {}, CONTINUE_TIP),
     h('p', {}, PASS_TIP),
     h('p', {}, hx(TAKE_BACK_TIP)),
-    h('p', {}, 'On the screen before each adventure, "Grown-up playing today?" has Yes or No. On days with no grown-up, choose No: those moments become self-checks and are not scored. (Settings has the usual answer.)'),
+    h('p', {}, 'On the screen before each adventure, "Grown-up playing today?" has Yes or No. On days with no grown-up, choose No: those moments become self-checks and are not scored. (More settings has the usual answer.)'),
     h('h2', { class: 'gu-subtitle' }, 'Stopping and printing'),
     h('p', {}, hx(STOP_TIP)),
     h('p', {}, hx(PRINT_TIP)));

@@ -305,7 +305,8 @@ export function buildSession({ content, states, settings, profile, day, rng, las
   const charmHead = headWith(charm, charmPassed, c => c.status === 'learning' && c.state === undefined);
   for (const c of freshFor('charm')) charm.add(c, true);
   const met = p.instant.filter(c => c.state !== undefined || c.status === 'known');
-  for (const c of dueFirst(met)) charm.add(c);
+  for (const c of dueFirst(met.filter(c => c.status === 'learning'))) charm.add(c);
+  for (const c of dueFirst(met.filter(c => c.status !== 'learning'))) charm.add(c);
   for (const c of fillers(met.filter(c => c.status === 'learning'))) charm.add(c);
   for (const c of fillers(met.filter(c => c.status === 'known'))) charm.add(c);
 

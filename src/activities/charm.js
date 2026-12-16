@@ -90,7 +90,11 @@ async function charmWord(view, iw, { copilot, known, slow, bracelet, once }) {
   const board = h('div', { class: 'spell-board charm-board' });
   const bottom = h('div', { class: 'spell-bottom' });
   view.root.classList.toggle('charm-pronoun', iw.w === 'i');
-  view.show(h('div', { class: 'charm-top' }, listenDisc(view, [clip]), card), board, bottom);
+  const disc = listenDisc(view, [clip]);
+  let reading = false;
+  let heardFirst = false;
+  disc.addEventListener('click', () => { if (reading && !view.lock.locked()) heardFirst = true; });
+  view.show(h('div', { class: 'charm-top' }, disc, card), board, bottom);
 
   await view.prompt(['v.charm.start', clip], { play: [...once('v.charm.start'), clip] });
 
@@ -110,12 +114,15 @@ async function charmWord(view, iw, { copilot, known, slow, bracelet, once }) {
 
   await teachWord(view, iw, boxes, lastSound);
 
-  await view.prompt(['v.charm.read', clip]);
-  const answer = await judgeAloud(view, { copilot, kind: 'read', model: [clip], target: card, praise: 'charm' });
-  if ('pass' in answer) {
+  await view.prompt(['v.spell.read']);
+  reading = true;
+  const judged = await judgeAloud(view, { copilot, kind: 'read', model: [clip], target: card, praise: 'charm' });
+  reading = false;
+  if ('pass' in judged) {
     view.root.classList.remove('charm-pronoun');
-    return answer;
+    return judged;
   }
+  const answer = heardFirst && 'correct' in judged ? { ...judged, helped: true } : judged;
 
   const after = joinBracelet(view, iw, bracelet).then(() => { view.root.classList.remove('charm-pronoun'); });
   return { ...answer, after };

@@ -1,11 +1,12 @@
 import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
 import { heroWords } from '../../profile/hero.js';
-import { cornerFrame } from './gate.js';
+import { cornerFrame, hasSoundCheck } from './gate.js';
+import { backToSkills, playBlock, rowsFor } from './skills.js';
 
 
 const KEYWORD_MAX = 20;
-const STATUSES = Object.freeze([['learning', 'Learning'], ['mastered', 'Mastered']]);
+const STATUSES = Object.freeze([['learning', 'Learning'], ['mastered', 'Knows it']]);
 
 export const cleanKeyword = (text) => String(text ?? '').toLowerCase().replace(/[^a-z'-]/g, '').slice(0, KEYWORD_MAX);
 
@@ -18,7 +19,9 @@ export function setCard(deck, g, patch) {
   });
 }
 
-export const keywordNote = (keyword, audio) => (keyword && !audio.has(`w.${keyword}`) ? 'No narrator clip yet. Record it in Sound check.' : '');
+export const keywordNote = (keyword, audio, soundCheck = true) => (keyword && !audio.has(`w.${keyword}`)
+  ? (soundCheck ? 'No narrator clip yet. Record it in Sound check.' : "No narrator clip for this word yet, so the routine can't say it. Try another key word.")
+  : '');
 
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'deck');
@@ -57,8 +60,8 @@ export function mount(el, ctx, params = {}) {
     const recordIt = h('button', { type: 'button', class: 'gu-button gu-small', onClick: () => record(cleanKeyword(input.value)) }, 'Record it');
     const note = h('span', { class: 'gu-keyword-note' }, text, recordIt);
     const drawNote = ( keyword) => {
-      text.textContent = keywordNote(keyword, ctx.audio);
-      recordIt.hidden = text.textContent === '';
+      text.textContent = keywordNote(keyword, ctx.audio, hasSoundCheck(ctx));
+      recordIt.hidden = text.textContent === '' || !hasSoundCheck(ctx);
     };
     const input = (h('input', {
       class: 'gu-input gu-keyword', value: card.keyword, maxlength: String(KEYWORD_MAX), autocomplete: 'off',
@@ -74,9 +77,13 @@ export function mount(el, ctx, params = {}) {
     return h('div', { class: 'gu-card-row' }, h('span', { class: 'gu-grapheme' }, g), statusGroup, input, note);
   };
 
+  const played = rowsFor(ctx).find((r) => r.id === 'sounds');
   body.append(
-    h('p', {}, hx('Mark each sound card as her tutor sees it. The deck only chooses what comes up in the sound-card drill. Marking a card mastered never unlocks words; the lesson in Settings does that.')),
-    h('p', { class: 'gu-hint' }, 'Key words are optional, and used only when Settings has the "Letter name, key word, sound" routine.'),
+    backToSkills(ctx),
+    ...(played ? [playBlock(played, hx)] : []),
+    h('h2', { class: 'gu-subtitle' }, 'Your mark'),
+    h('p', {}, hx('Mark each sound card as her tutor sees it. Your mark only chooses what comes up more often in the sound-card drill. Marking a card "Knows it" never unlocks words; her lesson in Settings > Level does that.')),
+    h('p', { class: 'gu-hint' }, 'Key words are optional, and used only when More settings has the "Letter name, key word, sound" routine.'),
     status,
     h('div', { class: 'gu-deck' }, ctx.profile.deck.map(row)));
   return () => {};

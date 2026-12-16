@@ -3,6 +3,7 @@ import { setLetterMark, sheetLetters } from '../../engine/letters.js';
 import { heroWords } from '../../profile/hero.js';
 import { esc, FONT_URL, printHtml } from '../../ui/print-pages.js';
 import { cornerFrame } from './gate.js';
+import { backToSkills, playBlock, rowsFor } from './skills.js';
 
 
 export const SHEET_TITLE = 'Letter practice';
@@ -110,7 +111,11 @@ export function mount(el, ctx, params = {}) {
     });
   };
 
+  const played = rowsFor(ctx).find((r) => r.id === 'letters');
   body.append(
+    backToSkills(ctx),
+    ...(played ? [playBlock(played, hx)] : []),
+    h('h2', { class: 'gu-subtitle' }, 'Your mark'),
     h('p', {}, hx('Watch her write the alphabet once, and mark what is already right. It skips those.')),
     h('p', { class: 'gu-hint' }, hx('Fine letters never come up in the pencil round. Judge only where she starts and which way she goes.')),
     h('div', { class: 'gu-actions' }, h('button', { type: 'button', class: 'gu-button', onClick: print }, 'Print a sheet of this week\'s letters')),

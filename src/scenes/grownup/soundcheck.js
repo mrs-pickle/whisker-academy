@@ -1,7 +1,9 @@
 import { h } from '../../core/dom.js';
 import { PHONEMES } from '../../curriculum/phonemes.js';
+import { FLAVOUR } from '../../core/flavour.js';
 import { heroWords } from '../../profile/hero.js';
 import { cornerFrame } from './gate.js';
+import { mount as mountSound } from './sound.js';
 
 export const FLAGS_KEY = 'soundFlags';
 const MANIFEST = 'assets/audio/manifest.json';
@@ -112,6 +114,7 @@ export async function readManifest(fetchFn = (url) => globalThis.fetch(url)) {
 }
 
 export function mount(el, ctx, params = {}) {
+  if ((ctx.flavour ?? FLAVOUR) === 'app') return mountSound(el, ctx, params);
   const body = cornerFrame(el, ctx, params, 'soundcheck');
   if (!body) return () => {};
 

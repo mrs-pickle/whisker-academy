@@ -1,4 +1,5 @@
 import { isDecodable } from '../curriculum/decodable.js';
+import { isHeartCheck } from './heart-words.js';
 import { HIST_LENGTH } from './itemstate.js';
 
 
@@ -156,4 +157,5 @@ export const isCheckRecord = (value) => isQuestDetail(value) && typeof value.for
 export const isPlacement = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
   && Number.isFinite(value.day) && Number.isInteger(value.before)
   && (value.suggested === null || Number.isInteger(value.suggested)) && (value.lesson === null || Number.isInteger(value.lesson))
-  && typeof value.first === 'boolean' && isQuestDetail(value.detail);
+  && typeof value.first === 'boolean' && isQuestDetail(value.detail)
+  && (!Object.hasOwn(value, 'heart') || isHeartCheck(value.heart));

@@ -1,7 +1,7 @@
 import { h } from '../../core/dom.js';
-import { atMoveUpCap } from '../../engine/auto-advance.js';
-import { checkReady, formsLeft } from '../../engine/check-form.js';
+import { formsLeft } from '../../engine/check-form.js';
 import { checkColumns, practiceLine, practiceVsNew } from '../../engine/check-table.js';
+import { FROM_ANSWERS } from '../../engine/heart-words.js';
 import { familyLine, letterFamilies } from '../../engine/letters.js';
 import { summarize } from '../../engine/progress.js';
 import { heroOf, heroWords } from '../../profile/hero.js';
@@ -38,12 +38,17 @@ export function progressReport(states, profile) {
   };
 }
 
+export const heartFromAnswers = (profile) => Object.keys(profile?.instant ?? {})
+  .filter((w) => profile.instant?.[w] === 'known' && FROM_ANSWERS.includes( (profile.heartNotes?.[w]?.how))).length;
+
 export const weekLabel = (day) => new Date(day * MS_PER_DAY).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 export const shortDate = (day) => new Date(day * MS_PER_DAY).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 export const moveLines = (profile) => (Array.isArray(profile?.moves) ? [...profile.moves] : []).reverse()
-  .map((m) => `Moved up to lesson ${m.to} on ${weekLabel(m.day)} (${Math.round(m.score * 100)}%)`);
+  .map(( m) => (m.by === 'grownup'
+    ? `Moved ${m.to > m.from ? 'up' : 'back'} to Lesson ${m.to} on ${weekLabel(m.day)} (set by you)`
+    : `Moved up to Lesson ${m.to} on ${weekLabel(m.day)} (${Math.round(m.score * 100)}%)`));
 
 const TIER_NOTES = Object.freeze({
   1: 'short words, like cat or mop',
@@ -78,7 +83,7 @@ function checksSection(ctx, hx) {
   const none = formsLeft(ctx.content?.checks, ctx.profile.checks ?? []).length === 0 && (ctx.content?.checks?.forms ?? []).length > 0;
   return [
     h('h2', { class: 'gu-subtitle' }, 'Monthly checks'),
-    checks.length === 0 ? h('p', { class: 'gu-empty' }, 'No monthly check yet. One is ready 28 days after the Entrance Quest.') : null,
+    checks.length === 0 ? h('p', { class: 'gu-empty' }, hx('No monthly check yet. One is ready 28 days after her starting check (the Entrance Quest or the Assessment).')) : null,
     h('table', { class: 'gu-table gu-check-table' },
       h('thead', {}, head),
       h('tbody', {},
@@ -148,44 +153,11 @@ export function mount(el, ctx, params = {}) {
   };
   drawPassage();
 
-  const checkMessage = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
-  const checkLine = checkReady(ctx.profile, ctx.content?.checks, ctx.day) ? h('div', { class: 'gu-check-ready' },
-    h('p', { class: 'gu-note' }, 'Monthly check is ready'),
-    h('p', { class: 'gu-hint' }, hx('She hears it as "Read to Kitty": about 10 minutes, with you beside her to mark each word. Nothing is lost by waiting.')),
-    h('button', { type: 'button', class: 'gu-button gu-primary gu-check-start', onClick: () => {
-      if (!ctx.settings?.copilot) {
-        checkMessage.textContent = hx('Turn on the co-pilot in Settings first: you mark each word as she reads.');
-        return;
-      }
-      ctx.router.go('check').catch(( err) => console.error('Read to Kitty could not open', err));
-    } }, 'Start'),
-    checkMessage) : null;
-
-  const assessments = Array.isArray(ctx.profile.placements) ? ctx.profile.placements : [];
-  const lastPlacement = assessments.at(-1);
-  const assessLine = h('div', { class: 'gu-assess-again' },
-    h('p', { class: 'gu-hint' }, hx(`The Assessment: about 10 minutes of reading with you beside her, as on her first day. It suggests a UFLI lesson; you keep her lesson or change it. It never takes away anything she earned.${
-      lastPlacement ? ` Last done ${shortDate(lastPlacement.day)}${lastPlacement.suggested === null ? '' : `, suggesting lesson ${lastPlacement.suggested}`}.` : ''}`)),
-    h('button', { type: 'button', class: 'gu-button gu-assess-start', onClick: () => {
-      ctx.router.go('assessment').catch(( err) => console.error('The Assessment could not open', err));
-    } }, hx('Find her lesson again: the Assessment')));
-
-  const moved = moveLines(ctx.profile);
-  const capped = ctx.settings ? atMoveUpCap(ctx.settings, ctx.content ?? {}) : null;
-  const movesSection = moved.length === 0 && capped === null ? [] : [
-    h('h2', { class: 'gu-subtitle' }, 'Moving up'),
-    moved.length === 0 ? null : h('ul', { class: 'gu-list gu-moves' }, moved.map((line) => h('li', {}, line))),
-    capped === null ? null : h('p', { class: 'gu-hint gu-moves-cap' }, hx(`Lesson ${capped} is the last lesson the game has words for, and she is there${ctx.settings.taughtUpTo > capped ? ` (set to lesson ${ctx.settings.taughtUpTo})` : ''}. The game will not move her further.`)),
-  ];
-
   const stat = (label, value) => h('div', { class: 'gu-stat' }, h('span', { class: 'gu-stat-value' }, String(value)), h('span', { class: 'gu-stat-label' }, label));
 
   body.append(...[
     storyNoteBox(ctx).el,
-    checkLine,
-    assessLine,
-    h('p', { class: 'gu-note' }, hx("What to watch here is steady practice, more words and sounds mastered, and her baseline compared with later checks.")),
-    ...movesSection,
+    h('p', { class: 'gu-note' }, hx("What to watch here is steady practice, more words and sounds mastered, and her baseline compared with later checks. Her lesson, its moves and her latest accuracy are on Today.")),
 
     h('h2', { class: 'gu-subtitle' }, 'Practice'),
     r.weeks.length === 0 ? h('p', { class: 'gu-empty' }, 'No sessions yet.') : h('table', { class: 'gu-table' },
@@ -198,25 +170,17 @@ export function mount(el, ctx, params = {}) {
     h('div', { class: 'gu-stats' },
       stat('words', r.mastered.words),
       stat('sound cards', r.mastered.cards),
-      stat('instant words mastered in play', r.mastered.instant),
       stat('still learning', r.learning),
-      stat(hx('instant words marked Known (her list)'), r.instantKnown)),
-    h('p', { class: 'gu-hint' }, hx('Mastered means right without help on 2 different days, after several reviews. A later slip sends an item back for more practice; its history is kept. "Marked Known" is different: those are the words you marked Known in Instant words, whether or not she has practiced them yet.')),
-    h('p', { class: 'gu-hint' }, hx('"Sound cards" here counts the cards she has mastered in play. The Sound cards screen\'s Mastered is different: it is your mark of how her tutor sees each card, and it only changes which cards the drill shows more often.')),
+      stat(hx('heart words known from her answers'), heartFromAnswers(ctx.profile)),
+      stat(hx('heart words Known on her list'), r.instantKnown)),
+    h('p', { class: 'gu-hint' }, hx('Mastered means right without help on 2 different days, after several reviews. A later slip sends an item back for more practice; its history is kept. Heart words are counted as on Skills > Heart words: "from her answers" means read right in the Assessment or on 2 days in play; "Known on her list" also counts the ones the tutor marked.')),
+    h('p', { class: 'gu-hint' }, hx('"Sound cards" here counts the cards she has mastered in play. Your mark on Skills > Sounds is different: it is how her tutor sees each card, and it only changes which cards the drill shows more often.')),
 
     ...((ctx.content?.letters ?? []).length === 0 ? [] : [
       h('h2', { class: 'gu-subtitle' }, 'Letter writing'),
       h('ul', { class: 'gu-list gu-letter-families' }, letterFamilies(ctx.content, ctx.profile, ctx.states ?? new Map()).map((f) => h('li', {}, familyLine(f)))),
-      h('p', { class: 'gu-hint' }, hx('Secure: marked fine in Letter writing, or written right on several days. Practicing: met in the pencil round.')),
+      h('p', { class: 'gu-hint' }, hx('Secure: marked fine in Skills > Letter writing, or written right on several days. Practicing: met in the pencil round.')),
     ]),
-
-    h('h2', { class: 'gu-subtitle' }, 'Accuracy, latest sessions'),
-    r.accuracy.length === 0 ? h('p', { class: 'gu-empty' }, r.totalSessions === 0 ? 'No sessions yet.' : 'No answers to score yet.') : h('div', { class: 'gu-trend', role: 'img', 'aria-label': `Accuracy, oldest first: ${r.accuracy.map((a, i) => `${shortDate(r.accuracyDays[i])}: ${a}%`).join(', ')}` },
-      r.accuracy.map((a, i) => h('div', { class: 'gu-trend-bar' },
-        h('span', { class: 'gu-trend-track' }, h('span', { class: 'gu-trend-fill', style: { height: `${a}%` } })),
-        h('span', { class: 'gu-trend-value' }, `${a}%`),
-        h('span', { class: 'gu-trend-date' }, shortDate(r.accuracyDays[i]))))),
-    h('p', { class: 'gu-hint' }, 'Sessions aim for about 85–90% right: easy enough to feel good, hard enough to learn. Unscored self-check moments and passes are not counted, and a day with nothing to score has no bar.'),
 
     h('h2', { class: 'gu-subtitle' }, 'Baseline (Entrance Quest)'),
     b ? h('table', { class: 'gu-table' }, h('tbody', {},
@@ -232,7 +196,7 @@ export function mount(el, ctx, params = {}) {
     b ? retimeMessage : null,
     ...checksSection(ctx, hx),
 
-    h('p', { class: 'gu-hint' }, hx('To erase her progress and begin again with the Entrance Quest, use Start over at the end of Settings.'))].filter((node) => node !== null));
+    h('p', { class: 'gu-hint' }, hx('To erase her progress and begin again with the Entrance Quest, use Start over at the end of More settings, in Settings.'))].filter((node) => node !== null));
   if (b) (body.closest('.grownup') ?? el).append(retime);
   return () => {};
 }

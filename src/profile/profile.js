@@ -1,4 +1,5 @@
 import { LAST_LESSON, LESSONS } from '../curriculum/lessons.js';
+import { isAgainNote, isHeartNote } from '../engine/heart-words.js';
 import { isPassRecord, normalizePasses } from '../engine/passes.js';
 import { isCheckRecord, isPlacement } from '../engine/quest-results.js';
 import { isSlip, normalizeSlips } from '../engine/slip-log.js';
@@ -11,10 +12,16 @@ import { clampTaughtUpTo } from './settings.js';
 
 
 
+
+
 export const MOVES_KEPT = 200;
 
-export const isMoveRecord = (m) => isPlainObject(m) && isNumber(m.day) && isNumber(m.from) && isNumber(m.to)
-  && isNumber(m.score) && m.score >= 0 && m.score <= 1 && Number.isInteger(m.answered) && m.answered >= 0 && isStrings(m.learning);
+export const isMoveRecord = (m) => isPlainObject(m) && isNumber(m.day) && isNumber(m.from) && isNumber(m.to) && isStrings(m.learning)
+  && (m.by === 'grownup'
+    ? !Object.hasOwn(m, 'score') && !Object.hasOwn(m, 'answered')
+    : !Object.hasOwn(m, 'by') && isNumber(m.score) && m.score >= 0 && m.score <= 1 && Number.isInteger(m.answered) && m.answered >= 0);
+
+export const isGrownupMove = (m) => isPlainObject(m) && (m).by === 'grownup';
 
 export const POINTER_KEPT = 200;
 
@@ -92,7 +99,7 @@ export function withTaughtLessons(profile, taughtUpTo) {
   const instant = { ...profile.instant };
   for (const lesson of LESSONS) {
     if (lesson.n <= seededTo || lesson.n > taughtUpTo) continue;
-    for (const word of lesson.heartWords) if (!Object.hasOwn(instant, word)) instant[word] = 'known';
+    for (const word of lesson.heartWords) if (!Object.hasOwn(instant, word)) instant[word] = 'learning';
   }
   const addCard = taughtUpTo >= PH_LESSON && !profile.deck.some((c) => c.g === 'ph');
   return {
@@ -190,6 +197,7 @@ const PROFILE_FIELDS = Object.freeze({
   instant: ( v) => isPlainObject(v) && Object.values(v).every((s) => INSTANT_STATUSES.includes(s)),
   startLesson: isNumber,
   heartSeededTo: isNumber,
+  heartNotes: ( v) => isPlainObject(v) && Object.values(v).every((n) => isHeartNote(n) || isAgainNote(n)),
   spellTier: isNumber,
   baseline: ( v) => v === null || isPlainObject(v),
   story: ( v) => fieldsOk(v, { chapter: isString, scene: isNumber, side: isNumber }),
@@ -276,6 +284,15 @@ export function normalizeProfile(stored, startLesson) {
   profile.unlocked = { ...profile.unlocked, wardrobe: profile.unlocked.wardrobe.map(renamedId).filter((id) => !renamed.has(id) || (!owned.has(id) && Boolean(owned.add(id)))) };
   profile.look = { ...profile.look, outfit: renamedId(profile.look.outfit) };
   if (!isNumber(stored.heartSeededTo)) delete profile.heartSeededTo;
+  const storedNotes = isPlainObject(stored.heartNotes) ? stored.heartNotes : {};
+  const notes = Object.fromEntries([
+    ...Object.keys(profile.instant).filter((w) => profile.instant[w] === 'known')
+      .map((w) => [w, isHeartNote(storedNotes[w]) ? { how: storedNotes[w].how, ...(isNumber(storedNotes[w].day) ? { day: storedNotes[w].day } : {}) } : { how: 'before' }]),
+    ...Object.keys(profile.instant).filter((w) => profile.instant[w] === 'learning' && isAgainNote(storedNotes[w]))
+      .map((w) => [w, { how: 'again', day: storedNotes[w].day }]),
+  ]);
+  if (Object.keys(notes).length > 0) profile.heartNotes = (notes);
+  else delete profile.heartNotes;
   const custom = Array.isArray(stored.customInstant)
     ? [...new Set(stored.customInstant.filter((w) => isString(w) && w.length <= CUSTOM_WORD_MAX && CUSTOM_WORD.test(w)))]
     : [];

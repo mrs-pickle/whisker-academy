@@ -1,9 +1,15 @@
+import { pdfBase64 } from '../../core/pdf.js';
+import { isNative } from '../../core/platform.js';
 import { h } from '../../core/dom.js';
+import { FLAVOUR } from '../../core/flavour.js';
 import { createLock } from '../../core/lock.js';
-import { heroWords } from '../../profile/hero.js';
+import { heroOf, heroWords } from '../../profile/hero.js';
+import { pdfCanShowName, reportPdf, reportPdfName } from '../../engine/report-pdf.js';
 import { esc, printHtml } from '../../ui/print-pages.js';
-import { KEEP_TOGETHER_ROWS, printReport, reportCsv, reportDates, reportSections, tutorReport } from '../../engine/tutor-report.js';
-import { cornerFrame } from './gate.js';
+import { firstName, KEEP_TOGETHER_ROWS, printReport, reportCsv, reportDates, reportSections, summaryText, tutorReport } from '../../engine/tutor-report.js';
+import { closeAdultGate, usesSumGate } from '../../ui/adult-gate.js';
+import { askGrownUp, cornerFrame } from './gate.js';
+import { passLabel } from './passes.js';
 
 
 export const REPORT_TITLE = 'Reading practice report';
@@ -51,6 +57,8 @@ export const REPORT_CSS = [
   '.sign div { flex: 1; } .sign .k { font-weight: 700; }',
   '.sign .fill, .sign .given { min-width: 0; width: 100%; display: block; height: 1.5em; border-bottom: 0.6pt solid #000; margin-bottom: 3pt; }',
   '.sign small { font-size: 9.5pt; }',
+  'table.kv { border-collapse: collapse; margin: 0 0 8pt; } table.kv th { text-align: left; font-weight: 700; padding: 1.5pt 12pt 1.5pt 0; vertical-align: top; white-space: nowrap; } table.kv td { padding: 1.5pt 0; }',
+  '.bar { display: inline-block; width: 0.42in; height: 6pt; border: 0.5pt solid #777; background: #eee; margin-right: 4pt; vertical-align: middle; } .bar span { display: block; height: 100%; background: #555; }',
   'footer { margin-top: 18pt; border-top: 0.5pt solid #888; padding-top: 4pt; font-size: 9pt; color: #333; }',
   'footer p { margin: 0; text-align: left; }',
 ].join('\n');
@@ -63,13 +71,18 @@ export function reportDocument(report, hx = same, meta = {}) {
     if (b.kind === 'p') return `<p>${b.label ? `<b>${t(b.label)}:</b> ` : ''}${t(b.text)}</p>`;
     if (b.kind === 'ol') return `<ol>${b.items.map((item) => `<li>${t(item)}</li>`).join('')}</ol>`;
     if (b.kind === 'ul') return `${b.label ? `<p class="lead"><b>${t(b.label)}:</b></p>` : ''}<ul>${b.items.map((item) => `<li>${t(item)}</li>`).join('')}</ul>`;
+    if (b.kind === 'kv') return `<table class="kv">${b.rows.map(([k, v]) => `<tr><th>${t(k)}:</th><td>${t(v)}</td></tr>`).join('')}</table>`;
     if (b.kind === 'ruled') {
       return `<div class="ruled keep">${b.lines.map((l) => `<span class="label">${t(l)}</span>${blank}`).join('')}${'<div class="line"></div>'.repeat(b.count)}</div>`;
     }
     const cols = b.widths ? `<colgroup>${b.widths.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>` : '';
     const table = `<table class="data">${cols}<thead><tr>${b.head.map((c) => `<th>${t(c)}</th>`).join('')}</tr></thead>`
-      + `<tbody>${b.rows.map((row) => `<tr>${row.map((c, i) => (i === 0 ? `<th>${t(c)}</th>` : `<td>${t(c)}</td>`)).join('')}</tr>`).join('')}</tbody></table>`;
+      + `<tbody>${b.rows.map((row, r) => `<tr>${row.map((c, i) => (i === 0 ? `<th>${t(c)}</th>` : `<td>${bar(b, r, i)}${t(c)}</td>`)).join('')}</tr>`).join('')}</tbody></table>`;
     return `<div class="block${b.rows.length <= KEEP_TOGETHER_ROWS ? ' keep' : ''}">${b.caption ? `<p class="caption">${t(b.caption)}</p>` : ''}${table}${b.note ? `<p class="note">${t(b.note)}</p>` : ''}</div>`;
+  };
+  const bar = (b, row, col) => {
+    const share = col === b.barCol ? b.bars?.[row] : null;
+    return typeof share === 'number' ? `<span class="bar"><span style="width:${Math.round(Math.min(1, Math.max(0, share)) * 100)}%"></span></span>` : '';
   };
   const prepared = doc.preparedBy ? `<span class="given">${esc(doc.preparedBy)}</span>` : blank;
   const closing = `<div class="closing"><p>${t(doc.closing)}</p><div class="sign">`
@@ -89,6 +102,27 @@ export function reportDocument(report, hx = same, meta = {}) {
     + `<footer>${doc.footer.map((line) => `<p>${esc(line)}</p>`).join('')}</footer></body></html>`;
 }
 
+
+export async function savePdf(ctx, el, urls, name, bytes) {
+  const io = ctx?.nativeIo;
+  if (typeof io?.shareFile === 'function' || isNative()) {
+    try {
+      if (typeof io?.shareFile !== 'function') throw new Error('no way to share a file here');
+      return await io.shareFile(name, pdfBase64(bytes), 'application/pdf');
+    } catch (err) {
+      console.error('The PDF could not be shared', err);
+      return 'unshared';
+    }
+  }
+  const url = URL.createObjectURL(new Blob([ (bytes)], { type: 'application/pdf' }));
+  urls.push(url);
+  const link = h('a', { href: url, download: name, hidden: true });
+  el.append(link);
+  link.click();
+  link.remove();
+  return 'saved';
+}
+
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'report');
   if (!body) return () => {};
@@ -97,18 +131,69 @@ export function mount(el, ctx, params = {}) {
   const lock = createLock();
   const urls = [];
   const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
+  const nameInput = (h('input', { class: 'gu-input', id: 'gu-report-name', maxlength: '24', autocomplete: 'off',
+    onInput: () => { summary.value = summaryText(report, { name: nameInput.value, hx }); } }));
+  const typedName = () => firstName(nameInput.value);
+  const summary = (h('textarea', { class: 'gu-report-summary', readonly: true, rows: '9', 'aria-label': 'Short summary' }));
+  summary.value = summaryText(report, { hx });
+  const nav = (globalThis.navigator);
+  const copy = () => lock.run(async () => {
+    const text = summaryText(report, { name: nameInput.value, hx });
+    try {
+      if (typeof nav?.clipboard?.writeText !== 'function') throw new Error('no clipboard');
+      await nav.clipboard.writeText(text);
+      message.textContent = 'Summary copied. Paste it into an email or a message.';
+    } catch {
+      summary.focus();
+      summary.select?.();
+      message.textContent = 'The summary is selected: copy it from the box with your device\'s Copy.';
+    }
+  });
+  const share = () => lock.run(async () => {
+    if (usesSumGate(ctx.flavour ?? FLAVOUR) && !(await askGrownUp(ctx))) { message.textContent = 'Nothing was shared.'; return; }
+    try {
+      await nav.share({ title: 'Reading practice summary', text: summaryText(report, { name: nameInput.value, hx }) });
+      message.textContent = '';
+    } catch (err) {
+      if ( (err)?.name === 'AbortError') return;
+      console.warn('The summary could not be shared', err);
+      message.textContent = "The summary couldn't be shared here. Use Copy summary instead.";
+    }
+  });
   const print = () => lock.run(async () => {
     message.textContent = '';
     try {
-      if (!(await printHtml(reportDocument(report, hx), { doc: el.ownerDocument }))) message.textContent = "The print window didn't open. Try again.";
+      if (!(await printHtml(reportDocument(report, hx, typedName() ? { name: typedName() } : {}), { doc: el.ownerDocument }))) message.textContent = "The print window didn't open. Try again.";
     } catch (err) {
       console.error('The tutor report could not be printed', err);
       message.textContent = "The report couldn't be printed in this browser window.";
     }
   });
+  const app = (ctx.flavour ?? FLAVOUR) === 'app';
+  const makePdf = () => lock.run(async () => {
+    message.textContent = '';
+    if (usesSumGate(ctx.flavour ?? FLAVOUR) && !(await askGrownUp(ctx))) { message.textContent = 'Nothing was shared.'; return; }
+    let bytes;
+    try {
+      bytes = reportPdf(report, { name: nameInput.value, hx, label: ( item) => passLabel(item, ctx.content, heroOf(ctx.profile)) });
+    } catch (err) {
+      console.error('The PDF could not be made', err);
+      message.textContent = "The PDF couldn't be made here.";
+      return;
+    }
+    const file = reportPdfName(ctx.day);
+    const how = await savePdf(ctx, el, urls, file, bytes);
+    message.textContent = how === 'saved' ? `PDF made: ${file}. Your browser puts it in your Downloads.`
+      : how === 'shared' ? `The PDF (${file}) went to the place you picked.`
+        : how === 'cancelled' ? 'Nothing was shared.'
+          : "The PDF couldn't be shared here. Try again, or copy the short summary instead.";
+    if ((how === 'saved' || how === 'shared') && nameInput.value.trim() && !pdfCanShowName(nameInput.value)) {
+      message.textContent += " The PDF's letters can't show that name, so its Name line is left blank to write in.";
+    }
+  });
   const csv = () => {
     const name = reportFileName(ctx.day);
-    const url = URL.createObjectURL(new Blob([reportCsv(report, hx)], { type: 'text/csv' }));
+    const url = URL.createObjectURL(new Blob([reportCsv(report, hx, { name: nameInput.value })], { type: 'text/csv' }));
     urls.push(url);
     const link = h('a', { href: url, download: name, hidden: true });
     el.append(link);
@@ -117,17 +202,32 @@ export function mount(el, ctx, params = {}) {
     message.textContent = `CSV file made: ${name}. Your browser puts it in your Downloads.`;
   };
   body.append(
-    h('p', { class: 'gu-hint' }, hx('A report for her tutor, from this laptop only. Print it, or save it as a PDF from the print window. It has no names on it: write a name and birth date on the blank lines if you like.')),
+    h('p', { class: 'gu-hint' }, app
+      ? hx('A one- or two-page report for her tutor, made on this device only. Share PDF opens your Share sheet, so you can send it by Mail or Messages or keep it in Files. It has no name on it unless you type a first name below.')
+      : hx('A one- or two-page report for her tutor, made on this device only. Save PDF puts it in your Downloads to send by email. Print gives the longer report. Neither has a name on it unless you type a first name below; the printout has blank lines for a name and birth date.')),
     h('p', { class: 'gu-hint' }, reportDates(report)),
-    h('div', { class: 'gu-row' },
-      h('button', { type: 'button', class: 'gu-button gu-primary', onClick: () => { print().catch((err) => console.error(err)); } }, 'Print'),
+    h('div', { class: 'gu-field' },
+      h('label', { class: 'gu-label', for: 'gu-report-name' }, 'First name (optional, for this report only; never saved or put in a file name)'),
+      nameInput),
+    h('div', { class: 'gu-row gu-wrap' },
+      h('button', { type: 'button', class: 'gu-button gu-primary gu-report-pdf', onClick: () => { makePdf().catch((err) => console.error(err)); } }, app ? 'Share PDF' : 'Save PDF'),
+      h('button', { type: 'button', class: 'gu-button', onClick: () => { print().catch((err) => console.error(err)); } }, 'Print'),
       h('button', { type: 'button', class: 'gu-button', onClick: csv }, 'Save as CSV')),
     message,
+    h('section', { class: 'gu-report-section', 'data-report': 'summary' },
+      h('h2', { class: 'gu-subtitle' }, 'Short summary'),
+      h('p', { class: 'gu-hint' }, hx('A few lines to paste into an email or a text to her tutor.')),
+      summary,
+      h('div', { class: 'gu-row gu-wrap' },
+        h('button', { type: 'button', class: 'gu-button gu-copy-summary', onClick: () => { copy().catch((err) => console.error(err)); } }, 'Copy summary'),
+        typeof nav?.share === 'function'
+          ? h('button', { type: 'button', class: 'gu-button gu-share-summary', onClick: () => { share().catch((err) => console.error(err)); } }, 'Share summary')
+          : null)),
     ...reportSections(report).map((s) => h('section', { class: 'gu-report-section' },
       h('h2', { class: 'gu-subtitle' }, hx(s.title)),
       s.table ? h('table', { class: 'gu-table' },
         h('thead', {}, h('tr', {}, s.table.head.map((c) => h('th', {}, c)))),
         h('tbody', {}, s.table.rows.map((row) => h('tr', {}, row.map((c, i) => (i === 0 ? h('th', {}, c) : h('td', {}, c))))))) : null,
       (s.lines ?? []).map((line) => h('p', {}, hx(line))))));
-  return () => { for (const url of urls) URL.revokeObjectURL(url); };
+  return () => { for (const url of urls) URL.revokeObjectURL(url); closeAdultGate(); };
 }

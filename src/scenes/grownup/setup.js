@@ -5,15 +5,17 @@ import { lastTeachableLesson } from '../../engine/auto-advance.js';
 import { HEROES, heroOf, heroWords, withHero } from '../../profile/hero.js';
 import { newProfile } from '../../profile/profile.js';
 import { clampTaughtUpTo, normalizeSettings } from '../../profile/settings.js';
+import { closeAdultGate } from '../../ui/adult-gate.js';
 import { artUrl, layeredArt } from '../../ui/components.js';
 import { castArt, LOOK_OPTIONS, outfitArt } from '../../ui/story-stage.js';
 import { dressupChoices } from '../dressup.js';
-import { hashPin, isValidPin, unsavedBanner } from './gate.js';
+import { hashPin, hasSoundCheck, isValidPin, unsavedBanner } from './gate.js';
 import { RESTORED_MESSAGE, restoreControls } from './restore.js';
+import { testSoundControls } from './sound.js';
 
 
 
-export const SETUP_STEPS = Object.freeze(['pin', 'names', 'hero', 'look', 'outfit', 'kitten', 'start', 'lesson', 'copilot', 'soundcheck']);
+export const SETUP_STEPS = Object.freeze(['pin', 'names', 'hero', 'look', 'outfit', 'kitten', 'start', 'lesson', 'copilot', 'sound']);
 
 export const CHILD_STEPS = Object.freeze(['hero', 'look', 'outfit', 'kitten']);
 
@@ -186,17 +188,19 @@ export function mount(el, ctx) {
     ],
     pin: () => [
       h('h1', { class: 'gu-title' }, "Welcome! A few questions for the grown-up"),
-      h('p', {}, "First, choose a PIN for the grown-up corner, where the settings and your child's progress are. It keeps little fingers out; holding a button for 3 seconds opens the corner too."),
+      h('p', {}, "First, choose a PIN for the grown-up corner, where the settings and your child's progress are. It keeps little fingers out. If you forget it, the gate's \"Forgot your PIN?\" asks a grown-up's sum instead."),
       field('PIN (4 to 8 digits)', 'gu-setup-pin', answers.pin, (v) => { answers.pin = v; }, { type: 'password', inputmode: 'numeric', maxlength: '8' }),
       field('The same PIN again', 'gu-setup-pin2', answers.pin2, (v) => { answers.pin2 = v; }, { type: 'password', inputmode: 'numeric', maxlength: '8' }),
       h('section', { class: 'gu-restore' },
         h('h2', { class: 'gu-subtitle' }, 'Restoring from a backup?'),
-        h('p', { class: 'gu-hint' }, 'If your child already plays on another computer, skip these questions: choose the backup file saved there. It brings back their progress, the settings, the recordings and the PIN.'),
+        h('p', { class: 'gu-hint' }, 'If your child already plays on another device, skip these questions: choose the backup file saved there. It brings back their progress, the settings, the recordings and the PIN.'),
         ...restoring.nodes),
     ],
     names: () => [
       h('h1', { class: 'gu-title' }, 'The names'),
-      h('p', {}, 'Your child will see these names in the game. The narrator says the title of the hero and "Kitty"; you can record the names in your own voice later, in Sound check.'),
+      h('p', {}, hasSoundCheck(ctx)
+        ? 'Your child will see these names in the game. The narrator says the title of the hero and "Kitty"; you can record the names in your own voice later, in Sound check.'
+        : 'Your child will see these names in the game. The narrator says the title of the hero and "Kitty".'),
       field("Your child's name", 'gu-setup-princess', answers.princessName, (v) => { answers.princessName = v; }, { maxlength: String(NAME_MAX) }),
       field("The kitten's name", 'gu-setup-kitten', answers.kittenName, (v) => { answers.kittenName = v; }, { maxlength: String(NAME_MAX) }),
       h('p', { class: 'gu-hint' }, 'Next, the child picks a princess or a prince, and how they look: pass the screen over, or pick together.'),
@@ -228,23 +232,22 @@ export function mount(el, ctx) {
     lesson: () => [
       h('h1', { class: 'gu-title' }, hx('Which UFLI lesson has she been taught up to?')),
       h('p', {}, hx("Everything she reads or spells in the game uses only the patterns taught up to this lesson. Ask her tutor if you're not sure; you can change it any time in Settings as her tutor moves on.")),
-      h('div', { class: 'gu-field' }, h('label', { class: 'gu-label', for: 'gu-setup-lesson' }, 'Taught up to lesson'), lessonSelect()),
+      h('div', { class: 'gu-field' }, h('label', { class: 'gu-label', for: 'gu-setup-lesson' }, hx('Her lesson')), lessonSelect()),
       lessonNote(),
     ],
     copilot: () => [
       h('h1', { class: 'gu-title' }, hx('Will a grown-up play with her?')),
-      h('p', {}, hx("The game works best with a grown-up beside her (the co-pilot). When it's your turn, you judge her reading with ✓ Yes, ↻ Try again or 🔊 Help. On days with no grown-up, she checks herself instead. She can switch this at the start of each session too.")),
-      h('div', { class: 'gu-segmented', role: 'group', 'aria-label': 'Co-pilot' },
-        [[true, hx('Yes, a grown-up plays with her (co-pilot on)')], [false, hx('No, she plays on her own')]].map(([value, label]) =>
+      h('p', {}, hx("The game works best with a grown-up helper beside her. When it's your turn, you judge her reading with ✓ Yes, ↻ Try again or 🔊 Help. On days with no grown-up, she checks herself instead. She can switch this at the start of each session too.")),
+      h('div', { class: 'gu-segmented', role: 'group', 'aria-label': 'Grown-up helper' },
+        [[true, hx('Yes, a grown-up helper plays with her')], [false, hx('No, she plays on her own')]].map(([value, label]) =>
           h('button', { type: 'button', class: 'gu-choice', 'aria-pressed': String(answers.copilot === value), onClick: () => { answers.copilot = (value); show(); } }, (label)))),
     ],
-    soundcheck: () => [
-      h('h1', { class: 'gu-title' }, 'One more thing: a 5-minute sound check'),
-      h('p', {}, hx("The narrator's voice was made by Mom. The letter sounds are Mom's own recordings. Before her first session, please spend about 5 minutes in Sound check listening to the letter sounds (about 45 short clips).")),
-      h('p', {}, 'If a sound is off (an extra "uh" on /b/, say), flag it, or record it again in your own voice. Your recording replaces it everywhere in the game.'),
+    sound: () => [
+      h('h1', { class: 'gu-title' }, 'One more thing: test the sound'),
+      h('p', {}, "Tap Test sound. Kitty says hello; if you don't hear Kitty, a short list helps you fix it. The microphone is never used."),
+      testSoundControls(ctx, { persist: false }),
       h('div', { class: 'gu-row' },
-        h('button', { type: 'button', class: 'gu-button gu-primary', onClick: () => finish('grownup/soundcheck', { unlocked: true }) }, 'Finish and open Sound check'),
-        h('button', { type: 'button', class: 'gu-button', onClick: () => finish('hub') }, 'Finish and go to the castle')),
+        h('button', { type: 'button', class: 'gu-button gu-primary', onClick: () => finish('hub') }, 'Finish and go to the castle')),
     ],
   };
 
@@ -301,5 +304,5 @@ export function mount(el, ctx) {
     h('img', { class: 'scene-bg', src: artUrl('bg/grownup'), alt: '' }),
     card));
   show();
-  return () => {};
+  return () => { closeAdultGate(); };
 }

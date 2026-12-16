@@ -1,16 +1,20 @@
 import { h } from '../core/dom.js';
 import { LAST_LESSON, LESSONS } from '../curriculum/lessons.js';
+import { heartCheckWords, sampleVouches } from '../engine/heart-words.js';
 import { questDetail } from '../engine/quest-results.js';
 import { ASSESSMENT_DEADLINES, assessmentPlan, atLesson, confirmNew, confirmRetake } from '../engine/placement.js';
 import { isReadAloud, mixPlan, mixState, mixSummary } from '../engine/placement-mix.js';
 import { cardSoundClips, createActivityView, wait } from '../activities/cards.js';
 import { heroWords } from '../profile/hero.js';
 import { clampTaughtUpTo } from '../profile/settings.js';
+import { closeAdultGate } from '../ui/adult-gate.js';
 import { COPILOT_HELP, layeredArt } from '../ui/components.js';
 import { castArt } from '../ui/story-stage.js';
 import { checkPage } from './check.js';
 import { buildBaseline, questEndLines, questPage, seedWeakItems, spellTierFromDictation } from './entrance.js';
+import { askHeartWords } from './assessment-heart.js';
 import { askMix } from './assessment-mix.js';
+import { askGrownUp as askSum } from './grownup/gate.js';
 import { dictateWords, readPassage } from './reading-check.js';
 import { isTooFast } from './passage-timer.js';
 import { createActiveClock, libraryForTheDay, partsForTheDay } from './session.js';
@@ -33,6 +37,14 @@ export function suggestionNote(suggested, hx) {
   if (suggested === null) return hx(`The first lesson asked about was not read yet, so there is no suggestion. Lesson ${FIRST_WORDS_LESSON} is the first with practice words; her tutor's lesson is better if you know it.`);
   const concept = LESSONS.find((l) => l.n === suggested)?.concept ?? '';
   return hx(`Suggested: lesson ${suggested}${concept ? ` (${concept})` : ''}, the highest lesson whose items she got (2 right before 2 not yet), next to one she has not yet. It is a suggestion: her tutor's number wins.`);
+}
+
+export function heartCard(heart) {
+  const right = heart.words.filter((x) => x.right).length;
+  const told = `Heart words: ${right} of ${heart.words.length} read right.`;
+  return sampleVouches(heart)
+    ? `${told} Those she read right start as known, and so do the heart words not asked up to her lesson, since she read nearly all of them right. The ones she missed are taught in her sessions.`
+    : `${told} Those she read right start as known. The ones she missed, and any not asked, start as learning and are taught in her sessions.`;
 }
 
 export function mixReading(answers) {
@@ -80,7 +92,8 @@ export function mount(el, ctx) {
   const hall = (pose) => h('div', { class: 'entrance-hall' },
     layeredArt(castArt('princess', ctx.profile.look), 'entrance-princess'),
     pose ? layeredArt(castArt('kitten', ctx.profile.look, pose), 'entrance-kitten') : null);
-  const open = (part) => clock.ms() < ASSESSMENT_DEADLINES[part];
+  let heartMs = 0;
+  const open = (part) => clock.ms() - (part === 'mix' ? 0 : heartMs) < ASSESSMENT_DEADLINES[part];
 
   const run = async () => {
     clock.input();
@@ -95,6 +108,11 @@ export function mount(el, ctx) {
     const reading = mixReading(answers);
     const plan = assessmentPlan(ctx.content, suggested, ctx.profile);
     if (answers.length > 0 && view.live()) await view.say([voice.thanks], 700);
+    const heartFrom = clock.ms();
+    const heartWords = await askHeartWords(view, heartCheckWords(ctx.content, suggested, ctx.profile, first, ctx.settings.taughtUpTo), { clock });
+    heartMs = clock.ms() - heartFrom;
+    const heart = suggested !== null && heartWords.length > 0 ? { level: suggested, words: heartWords } : null;
+    if (heart && view.live()) await view.say([voice.thanks], 700);
     const dictation = await dictateWords(view, plan.dictation, { open: () => open('dictation'), voice: { intro: ASSESSMENT_VOICE.dictation, thanks: voice.thanks } });
     const passage = plan.passage && view.live()
       ? await readPassage(view, plan.passage, { prompt: voice.passage, thanks: voice.thanks }, first ? {} : { stop: true, note: STORY_NOTE }) : null;
@@ -108,16 +126,17 @@ export function mount(el, ctx) {
     const day = ctx.day;
     const lines = reading.lines;
     const before = ctx.settings.taughtUpTo;
-    const chosen = await askGrownUp({ suggested, before, summary: mixSummary(mix, answers), dictation, passage });
+    const heartNote = heart ? hx(heartCard(heart)) : null;
+    const chosen = await askGrownUp({ suggested, before, summary: mixSummary(mix, answers), heartNote, dictation, passage });
     if (!view.live()) return;
     const lesson = chosen.lesson ?? before;
     const detail = questDetail({ day, taughtUpTo: lesson, lines, dictation,
       passage: passage && plan.passage ? { id: plan.passage.id, wcpm: passage.wcpm, errors: (passage.errors) } : null });
-    const record = { day, suggested, before, lesson: chosen.lesson, first, detail, items: mixRecord(answers) };
+    const record = { day, suggested, before, lesson: chosen.lesson, first, detail, items: mixRecord(answers), ...(heart ? { heart } : {}) };
     const placements = [...(Array.isArray(ctx.profile.placements) ? ctx.profile.placements : []), record];
     if (first) {
       const baseline = buildBaseline({ day, lines, dictation, passage: passage ? { wcpm: passage.wcpm, errors: passage.errors ?? 0 } : null });
-      const set = confirmNew(ctx.profile, ctx.settings, lesson);
+      const set = confirmNew(ctx.profile, ctx.settings, lesson, { check: heart, day });
       ctx.settings = set.settings;
       ctx.profile = { ...set.profile, baseline, baselineDetail: detail, spellTier: baseline.dictation.tier, placements };
       for (const [key, state] of seedWeakItems(atLesson([...reading.results, ...dictation], lesson), ctx.states, day)) ctx.states.set(key, state);
@@ -125,7 +144,7 @@ export function mount(el, ctx) {
       ctx.profile = earned.profile;
       if (earned.pages) ctx.pages = earned.pages;
     } else {
-      const set = confirmRetake(ctx.profile, ctx.settings, chosen.lesson);
+      const set = confirmRetake(ctx.profile, ctx.settings, chosen.lesson, { check: heart, day });
       ctx.settings = set.settings;
       ctx.profile = { ...set.profile, placements, ...(chosen.spellTier ? { spellTier: chosen.spellTier } : {}) };
       const [library, parts] = await Promise.all([libraryForTheDay(ctx), partsForTheDay(ctx)]);
@@ -140,7 +159,7 @@ export function mount(el, ctx) {
     await ctx.router.go('hub');
   };
 
-  function askGrownUp({ suggested, before, summary, dictation, passage }) {
+  function askGrownUp({ suggested, before, summary, heartNote = null, dictation, passage }) {
     return new Promise((resolve) => {
       const start = suggested ?? (first ? FIRST_WORDS_LESSON : before);
       const input = (h('input', { class: 'gu-input assess-lesson', id: 'assess-lesson', type: 'number', min: '1', max: String(LAST_LESSON), step: '1', value: String(start), inputmode: 'numeric' }));
@@ -148,10 +167,20 @@ export function mount(el, ctx) {
       const tier = spellTierFromDictation(dictation);
       const offerTier = !first && dictation.length > 0 && tier !== ctx.profile.spellTier;
       const tierBox = (h('input', { type: 'checkbox', id: 'assess-tier' }));
+      let asking = false;
       const use = () => {
         const n = Number(input.value);
         if (!Number.isInteger(n) || n < 1 || n > LAST_LESSON) { message.textContent = `Type a lesson from 1 to ${LAST_LESSON}.`; input.focus(); return; }
-        resolve({ lesson: clampTaughtUpTo(n), ...(offerTier && tierBox.checked ? { spellTier: tier } : {}) });
+        const lesson = clampTaughtUpTo(n);
+        const done = () => resolve({ lesson, ...(offerTier && tierBox.checked ? { spellTier: tier } : {}) });
+        if (lesson === before) { done(); return; }
+        if (asking) return;
+        asking = true;
+        askSum(ctx).then((passed) => {
+          asking = false;
+          if (passed) done();
+          else message.textContent = hx('Her lesson was not changed. Answer the sum to use this lesson.');
+        }).catch((err) => { asking = false; console.error('The sum could not be asked', err); });
       };
       const keep = () => resolve({ lesson: null, ...(offerTier && tierBox.checked ? { spellTier: tier } : {}) });
       card = h('div', { class: 'assess-result-cover' },
@@ -159,11 +188,12 @@ export function mount(el, ctx) {
           h('h2', { class: 'gu-title' }, 'For the grown-up'),
           h('p', { class: 'assess-suggestion' }, suggestionNote(suggested, hx)),
           summary.length > 0 ? h('ul', { class: 'assess-summary mix' }, summary.map((line) => h('li', {}, line))) : null,
+          heartNote ? h('p', { class: 'gu-hint assess-heart-note' }, heartNote) : null,
           passage && Number.isFinite(passage.wcpm) ? h('p', { class: 'gu-hint' }, isTooFast(passage.wcpm)
             ? 'The timing of the story looked too fast to be right.'
             : `The story: ${passage.wcpm} words correct per minute.`) : null,
           first ? null : h('p', { class: 'gu-hint' }, hx(`Her lesson now: ${before}. Keeping it changes nothing; a new lesson moves her words on or back, and keeps everything she has earned.`)),
-          h('div', { class: 'gu-field' }, h('label', { class: 'gu-label', for: 'assess-lesson' }, 'Taught up to lesson'), input),
+          h('div', { class: 'gu-field' }, h('label', { class: 'gu-label', for: 'assess-lesson' }, hx('Her lesson')), input),
           offerTier ? h('label', { class: 'gu-check' }, tierBox, ` ${hx(`Also start her spelling at tier ${tier} (now tier ${ctx.profile.spellTier})`)}`) : null,
           message,
           h('div', { class: 'gu-row' },
@@ -183,5 +213,5 @@ export function mount(el, ctx) {
       ctx.router.go('hub').catch(( e) => console.error('The Assessment could not go back to the castle', e));
     }
   }).finally(stopClock);
-  return () => { stopClock(); };
+  return () => { stopClock(); closeAdultGate(); };
 }
