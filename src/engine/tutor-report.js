@@ -1,5 +1,5 @@
 import { hasShortIE } from '../curriculum/ie-nasal.js';
-import { LAST_LESSON, LESSONS } from '../curriculum/lessons.js';
+import { LAST_LESSON, LESSONS, plainLessonName } from '../curriculum/lessons.js';
 import { heartWordsKnownByUnit, unitOf } from '../curriculum/units.js';
 import { FROM_ANSWERS, heartAtTesting, shownHeart } from './heart-words.js';
 import { checkColumns, practiceLine, practiceVsNew } from './check-table.js';
@@ -280,16 +280,16 @@ export function shareLines(r) {
   const { tested, of, moves } = r.share;
   const lesson = Number.isInteger(tested.lesson) ? `Lesson ${tested.lesson}` : 'Not recorded';
   const lines = [tested.kind === 'assessment'
-    ? ['Tested at', `${lesson} on ${dateOf(tested.day)} (the game's own short Assessment)`]
-    : ['Started at', `${lesson}${tested.day === null ? '' : `; Entrance Quest on ${dateOf(tested.day)}`}`]];
-  const concept = LESSONS.find((l) => l.n === g.taughtUpTo)?.concept;
-  lines.push(['Current lesson', `Lesson ${g.taughtUpTo} of ${of}${concept ? `: ${concept}` : g.unit ? ` (${g.unit})` : ''}`]);
-  lines.push([tested.kind === 'assessment' ? 'Moves since testing' : 'Moves since the start',
-    moves.total === 0 ? 'None' : `${moves.total}: ${moves.game} by the game, ${moves.grownup} by the grown-up`]);
+    ? ['Last Assessment', `${lesson} on ${dateOf(tested.day)}`]
+    : ['Started at', `${lesson}${tested.day === null ? '' : ` on ${dateOf(tested.day)}`}`]];
+  const plain = plainLessonName(g.taughtUpTo);
+  lines.push(['Current lesson', `Lesson ${g.taughtUpTo} of ${of}${plain !== `Lesson ${g.taughtUpTo}` ? `: ${plain}` : ''}`]);
+  lines.push([tested.kind === 'assessment' ? 'Lesson changes since then' : 'Lesson changes since the start',
+    moves.total === 0 ? 'None' : `${moves.total} (${moves.game} by the game, ${moves.grownup} by hand)`]);
   lines.push(['Last 4 weeks', `${g.sessions} ${g.sessions === 1 ? 'session' : 'sessions'}, ${g.minutes} active minutes`]);
   const trend = accuracyTrend(r);
-  lines.push(['Accuracy, last 4 weeks', trend ? `${Math.round(trend.average * 100)}% right, the average of the sessions' scores` : 'No scored answers yet']);
-  lines.push(['Heart words', `${r.heart.known} known, ${r.heart.learning.length} learning${r.heart.atTesting ? `; at testing, ${r.heart.atTesting.right} of ${r.heart.atTesting.of} read right` : ''}`]);
+  lines.push(['Accuracy, last 4 weeks', trend ? `${Math.round(trend.average * 100)}% right, the average of the sessions' scores` : 'Nothing to score yet']);
+  lines.push(['Heart words', `${r.heart.known} known, ${r.heart.learning.length} learning${r.heart.atTesting ? `; at the Assessment, ${r.heart.atTesting.right} of ${r.heart.atTesting.of} read right` : ''}`]);
   return lines;
 }
 

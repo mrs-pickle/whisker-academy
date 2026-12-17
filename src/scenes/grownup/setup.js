@@ -10,7 +10,7 @@ import { closeAdultGate } from '../../ui/adult-gate.js';
 import { artUrl, layeredArt } from '../../ui/components.js';
 import { castArt, LOOK_OPTIONS, outfitArt } from '../../ui/story-stage.js';
 import { dressupChoices } from '../dressup.js';
-import { hashPin, hasSoundCheck, isValidPin, unsavedBanner } from './gate.js';
+import { hashPin, isValidPin, unsavedBanner } from './gate.js';
 import { RESTORED_MESSAGE, restoreControls } from './restore.js';
 import { testSoundControls } from './sound.js';
 
@@ -196,9 +196,7 @@ export function mount(el, ctx) {
     ],
     names: () => [
       h('h1', { class: 'gu-title' }, 'The names'),
-      h('p', {}, hasSoundCheck(ctx)
-        ? 'Your child will see these names in the game. The narrator says the title of the hero and "Kitty"; you can record the names in your own voice later, in Sound check.'
-        : 'Your child will see these names in the game. The narrator says the title of the hero and "Kitty".'),
+      h('p', {}, 'Your child will see these names in the game. The narrator says the title of the hero and "Kitty".'),
       field("Your child's name", 'gu-setup-princess', answers.princessName, (v) => { answers.princessName = v; }, { maxlength: String(NAME_MAX) }),
       field("The kitten's name", 'gu-setup-kitten', answers.kittenName, (v) => { answers.kittenName = v; }, { maxlength: String(NAME_MAX) }),
       h('p', { class: 'gu-hint' }, cw('Next, your child picks a princess or a prince, and the look: pass the screen over, or pick together.')),
@@ -245,7 +243,7 @@ export function mount(el, ctx) {
       h('h1', { class: 'gu-title' }, 'One more thing: test the sound'),
       h('p', {}, "Tap Test sound. Kitty says hello; if you don't hear Kitty, a short list helps you fix it. The microphone is never used."),
       testSoundControls(ctx, { persist: false }),
-      h('p', { class: 'gu-hint' }, cw("Then you choose your child's lesson in the grown-up corner's Settings > Level, and your child can play.")),
+      h('p', { class: 'gu-hint' }, cw("Then you choose your child's lesson on the grown-up corner's Lesson tab, and your child can play.")),
       h('div', { class: 'gu-row' },
         h('button', { type: 'button', class: 'gu-button gu-primary', 'data-choice': 'finish:level', onClick: () => finishToLevel() }, cw("Finish and choose your child's lesson"))),
     ],

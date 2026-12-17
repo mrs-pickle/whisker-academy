@@ -12,7 +12,7 @@ export const HEART_HELP = 'Heart words: words read by sight. One mark per word: 
 
 const shown = shownHeart;
 
-export async function askHeartWords(view, words, { open = () => true, clock }) {
+export async function askHeartWords(view, words, { open = () => true, clock, onStep }) {
   const answers = [];
   if (!view.live() || words.length === 0) return answers;
   const started = clock.ms();
@@ -80,6 +80,7 @@ export async function askHeartWords(view, words, { open = () => true, clock }) {
       continue;
     }
     answers.push({ w, right: got.right });
+    onStep?.(answers.length);
     i++;
   }
   banner.remove();

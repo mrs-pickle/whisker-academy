@@ -5,43 +5,61 @@ import { LAST_LESSON } from '../../curriculum/lessons.js';
 import { childWords } from '../../ui/child-words.js';
 import { adultGate, closeAdultGate } from '../../ui/adult-gate.js';
 import { artUrl, bigButton } from '../../ui/components.js';
+import { readSaved } from '../../profile/saved.js';
 
 export const SCREENS = Object.freeze([
   ['dashboard', 'Today'],
-  ['skills', 'All skills'],
   ['skill', 'Skill'],
   ['deck', 'Sounds'],
   ['letters', 'Letter writing'],
   ['instant', 'Heart words'],
-  ['quest-results', 'Every answer'],
-  ['progress', 'Practice and checks'],
-  ['passes', 'Passes'],
-  ['report', 'Tutor report'],
-  ['pages', 'Coloring pages'],
-  ['level', 'Level'],
-  ['settings', 'More settings'],
-  ['sound', 'Sound'],
-  ['soundcheck', 'Sound check'],
-  ['backup', 'Backup & restore'],
-  ['tips', 'How to help at home'],
-  ['about', 'About'],
+  ['level', 'Lesson'],
+  ['report', 'Report & print'],
+  ['more', 'More'],
+  ['backup', 'Backup'],
+  ['settings', 'Settings'],
+  ['tips', 'Help'],
+  ['soundcheck', 'Narrator clips'],
 ].map((entry) => Object.freeze(entry)));
 
 export const SECTIONS = Object.freeze([
-  ['today', 'Today', ['dashboard'], []],
-  ['skills', 'Skills', ['skills', 'progress', 'passes'], ['skill', 'deck', 'letters', 'instant', 'quest-results']],
-  ['print', 'Report & print', ['report', 'pages'], []],
-  ['settings', 'Settings', ['level', 'settings', 'sound', 'soundcheck', 'backup', 'purchases'], []],
-  ['help', 'Help', ['tips', 'about', 'privacy', 'credits'], []],
+  ['today', 'Today', ['dashboard'], ['skill', 'deck', 'letters', 'instant']],
+  ['lesson', 'Lesson', ['level'], []],
+  ['print', 'Report & print', ['report'], []],
+  ['more', 'More', ['more'], ['backup', 'settings', 'tips', 'soundcheck', 'purchases', 'privacy', 'credits']],
 ].map(([id, label, screens, details]) => Object.freeze([id, label, Object.freeze(screens), Object.freeze(details)])));
+
+export const OLD_SCREENS = Object.freeze({
+  skills: 'dashboard', passes: 'dashboard', progress: 'level',
+  pages: 'report', 'quest-results': 'report',
+  sound: 'settings', about: 'tips',
+});
+
+export const currentName = (name) => (typeof name === 'string' && Object.hasOwn(OLD_SCREENS, name) ? OLD_SCREENS[ (name)] : name);
+
+export function redirectOld(old, ctx, params = {}) {
+  const to = currentName(old);
+  const extra = old === 'quest-results' ? { open: 'answers' } : old === 'passes' ? { open: 'passes' } : {};
+  const next = isUnlocked(params) ? `grownup/${to}` : 'grownup/gate';
+  const carried = Object.fromEntries(FORWARDED.filter((key) => params[key] !== undefined).map((key) => [key, params[key]]));
+  const p = isUnlocked(params) ? { ...params, ...extra } : { next: to, ...carried, ...extra };
+  ctx.router.go(next, p).catch(( err) => console.error(`The corner could not open "${to}"`, err));
+  return () => {};
+}
+
+export const FORWARDED = Object.freeze(['open', 'check', 'assessment']);
 
 export const screensIn = (names, screens = SCREENS) => names.filter((name) => screens.some(([screen]) => screen === name));
 
 export const cornerScreens = (flavour = FLAVOUR) => (flavour === 'app' ? SCREENS.filter(([name]) => name !== 'soundcheck') : SCREENS);
 
-export const hasSoundCheck = (ctx) => cornerScreens(ctx?.flavour ?? FLAVOUR).some(([name]) => name === 'soundcheck');
+export const hasSoundCheck = (ctx) => hasScreen(ctx, 'soundcheck');
 
-export const askGrownUp = (ctx) => (typeof ctx?.adultGate === 'function' ? ctx.adultGate(ctx) : adultGate(ctx));
+export const copyScreens = (ctx) => (Array.isArray(ctx?.screens) ? ctx.screens : cornerScreens(ctx?.flavour ?? FLAVOUR));
+
+export const hasScreen = (ctx, name) => copyScreens(ctx).some(([screen]) => screen === name);
+
+export const askGrownUp = (ctx, { lead } = {}) => (typeof ctx?.adultGate === 'function' ? ctx.adultGate(ctx, { lead }) : adultGate(ctx, { lead }));
 
 export const sectionOf = (screen) => SECTIONS.find(([, , names, details]) => names.includes(screen) || details.includes(screen))?.[0] ?? null;
 
@@ -68,19 +86,48 @@ export const isValidPin = (pin) => typeof pin === 'string' && PIN.test(pin);
 
 export const isUnlocked = (params) => params?.unlocked === true;
 
-export const nextScreen = (next) => (SCREENS.some(([name]) => name === next) ? (next) : 'dashboard');
+export const nextScreen = (next) => {
+  const name = currentName(next);
+  return SCREENS.some(([screen]) => screen === name) ? (name) : 'dashboard';
+};
 
 export function unsavedBanner(ctx) {
   if (ctx.store?.persistent === false) {
     return h('p', { class: 'gu-warning', role: 'status' },
       h('strong', {}, "Progress can't be saved in this browser window."),
-      ' Use Backup & restore to keep a copy before you close it.');
+      ' Use Backup to keep a copy before you close it.');
   }
   if (ctx.saveFailed !== true) return null;
   const cw = childWords(ctx);
   return h('p', { class: 'gu-warning', role: 'status' },
     h('strong', {}, "The last save didn't work."),
-    cw(" Use Backup & restore to keep a copy of your child's progress, then reload the page."));
+    cw(" Use Backup to keep a copy of your child's progress, then reload the page."));
+}
+
+const lessonLine = (ctx) => {
+  const n = ctx?.settings?.taughtUpTo;
+  return ctx?.profile?.levelPending === true ? 'Lesson not chosen yet' : Number.isInteger(n) ? `Lesson ${n} of ${LAST_LESSON}` : '';
+};
+
+export function refreshHeader(el, ctx) {
+  const line = el.querySelector('.gu-student');
+  if (!line) return;
+  line.textContent = line.hasAttribute('data-lesson-only') ? lessonLine(ctx) : studentLine(ctx);
+}
+
+function studentSwitcher(ctx, students, run) {
+  const select = (h('select', { class: 'gu-select gu-switch', id: 'gu-switch-student', 'aria-label': 'Switch student',
+    onChange: () => {
+      const id = select.value;
+      if (id === ctx.store.student) return;
+      run(async () => { await ctx.useStudent(id); await ctx.router.go('grownup/dashboard', { unlocked: true }); });
+    } }));
+  Promise.all(students.map(async ({ id }) => {
+    const name = (await readSaved(ctx.store.base, id)).profile.princessName.trim() || 'Student';
+    return h('option', { value: id, 'data-student': id, selected: id === ctx.store.student }, name);
+  })).then((options) => { select.replaceChildren(...options); select.value = ctx.store.student; })
+    .catch((err) => console.error('The students could not be read', err));
+  return select;
 }
 
 export function cornerFrame(el, ctx, params, screen, heading) {
@@ -92,38 +139,39 @@ export function cornerFrame(el, ctx, params, screen, heading) {
   const go = (name, p) => {
     lock.run(() => ctx.router.go(name, p)).catch((err) => console.warn(`The grown-up corner could not open "${name}"`, err));
   };
-  const screens = cornerScreens(ctx.flavour ?? FLAVOUR);
-  const title = heading ?? SCREENS.find(([name]) => name === screen)?.[1] ?? '';
-  const label = ( name) => SCREENS.find(([s]) => s === name)?.[1] ?? name;
-  const open = (name) => { if (name !== screen) go(`grownup/${name}`, { unlocked: true }); };
+  const screens = copyScreens(ctx);
+  const title = heading ?? screens.find(([name]) => name === screen)?.[1] ?? SCREENS.find(([name]) => name === screen)?.[1] ?? '';
+  const open = (name) => go(`grownup/${name}`, { unlocked: true });
   const here = sectionOf(screen);
-  const student = studentLine(ctx);
+  const students = typeof ctx.store?.students === 'function' ? ctx.store.students() : [];
+  const switching = students.length > 1 && typeof ctx.useStudent === 'function';
+  const line = switching ? lessonLine(ctx) : studentLine(ctx);
   const body = h('div', { class: 'gu-body' });
-  el.append(h('div', { class: 'grownup' },
-    h('img', { class: 'scene-bg', src: artUrl('bg/grownup'), alt: '' }),
+  const section = SECTIONS.find(([id]) => id === here);
+  const mine = section ? screensIn(section[2], screens) : [];
+  const detail = section !== undefined && mine.length > 0 && !mine.includes(screen);
+  el.append(h('div', { class: 'grownup gu-corner', 'data-screen': screen },
     h('header', { class: 'gu-header' },
-      h('p', { class: 'gu-corner-title' }, 'Grown-up corner'),
-      student === '' ? null : h('p', { class: 'gu-student', 'data-student-line': '' }, student),
-      h('button', { type: 'button', class: 'gu-button gu-leave', onClick: () => go('hub') }, 'Back to the castle')),
+      h('div', { class: 'gu-who' },
+        switching ? studentSwitcher(ctx, students, (run) => { lock.run(run).catch((err) => console.warn('The other student could not be opened', err)); }) : null,
+        line === '' ? null : h('p', { class: 'gu-student', 'data-student-line': '', ...(switching ? { 'data-lesson-only': '' } : {}) }, line)),
+      h('button', { type: 'button', class: 'gu-button gu-leave', onClick: () => go('hub') }, 'Back to the game')),
     h('nav', { class: 'gu-nav', 'aria-label': 'Grown-up corner' },
       SECTIONS.flatMap(([id, words, names]) => {
-        const mine = screensIn(names, screens);
-        if (mine.length === 0) return [];
-        const only = mine.length === 1;
-        const detail = id === here && !mine.includes(screen);
-        const tab = h('button', {
+        const first = screensIn(names, screens)[0];
+        if (!first) return [];
+        return [h('button', {
           type: 'button', class: 'gu-tab gu-section-tab', 'data-corner-section': id,
-          'aria-current': id === here ? (only && !detail ? 'page' : 'true') : null,
-          'aria-expanded': only ? null : String(id === here),
-          onClick: () => { if (id !== here || detail) open(mine[0]); },
-        }, words);
-        if (only || id !== here) return [tab];
-        return [tab, ...mine.map((name, i) => h('button', {
-          type: 'button', class: 'gu-tab gu-subtab', 'aria-current': name === screen ? 'page' : detail && i === 0 ? 'true' : null,
-          onClick: () => { if (name !== screen) open(name); },
-        }, label(name)))];
+          'aria-current': id === here ? (first === screen ? 'page' : 'true') : null,
+          onClick: () => { if (first !== screen) open(first); },
+        }, words)];
       })),
-    h('main', { class: 'gu-main' }, unsavedBanner(ctx), h('h1', { class: 'gu-title' }, title), body)));
+    h('main', { class: 'gu-main' },
+      h('div', { class: 'gu-column' },
+        unsavedBanner(ctx),
+        detail ? h('button', { type: 'button', class: 'gu-link gu-back-link', onClick: () => open(mine[0]) }, `‹ ${section?.[1] ?? ''}`) : null,
+        h('h1', { class: 'gu-title' }, title),
+        body))));
   return body;
 }
 
@@ -136,7 +184,9 @@ export function mount(el, ctx, params = {}) {
   let gone = false;
   const target = params.next === 'assessment' ? 'assessment' : `grownup/${nextScreen(params.next)}`;
   const choosing = target === 'grownup/level' && ctx.profile?.levelPending === true;
-  const opened = choosing ? { unlocked: true, firstTime: true } : { unlocked: true };
+  const carried = Object.fromEntries(FORWARDED.filter((key) => (params)[key] !== undefined)
+    .map((key) => [key, (params)[key]]));
+  const opened = choosing ? { unlocked: true, firstTime: true } : { ...carried, unlocked: true };
   const cw = childWords(ctx);
   const leave = () => {
     lock.run(() => ctx.router.go('hub')).catch((err) => console.warn('The hub could not open', err));
@@ -181,7 +231,7 @@ export function mount(el, ctx, params = {}) {
       form,
       message,
       h('p', { class: 'gu-forgot-row' }, forgot),
-      h('div', { class: 'gu-back' }, bigButton({ label: 'Back to the castle', icon: 'ui/door-button', onClick: leave })))));
+      h('div', { class: 'gu-back' }, bigButton({ label: 'Back to the game', icon: 'ui/door-button', onClick: leave })))));
   input.focus();
   return () => { gone = true; closeAdultGate(); };
 }

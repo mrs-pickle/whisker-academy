@@ -1,7 +1,4 @@
-import { h } from '../../core/dom.js';
-import { childWords } from '../../ui/child-words.js';
-import { cornerFrame } from './gate.js';
-import { PRINT_TIP } from './tips.js';
+import { redirectOld } from './gate.js';
 
 export const NOTICES = Object.freeze([
   "Created to align with UFLI Foundations' scope and sequence. The game's stories, sentences, art and audio are original and were not created or endorsed by UFLI.",
@@ -17,19 +14,5 @@ export const SOUNDS_CREDIT = 'The letter sounds were recorded by a family member
 export const PRIVACY_PAGE = 'privacy.html';
 
 export function mount(el, ctx, params = {}) {
-  const body = cornerFrame(el, ctx, params, 'about');
-  if (!body) return () => {};
-  const cw = childWords(ctx);
-  body.append(
-    h('p', {}, cw("Meadowlark's World: Whisker Academy is a home practice game for reading and spelling, played with a grown-up beside your child. It practices only what has been taught, in UFLI Foundations order.")),
-    h('p', {}, cw("The names, your child's progress and your recordings stay on this device. Nothing is sent anywhere: there are no accounts, ads or tracking. Use Backup & restore to keep a copy.")),
-    h('p', {}, 'Read the ', h('a', { href: PRIVACY_PAGE, target: '_blank', rel: 'noopener' }, 'Privacy policy'), ' (it opens in a new tab).'),
-    h('p', {}, cw(PRINT_TIP)),
-    h('p', {}, NARRATION_CREDIT),
-    h('p', {}, SOUNDS_CREDIT),
-    h('h2', { class: 'gu-subtitle' }, 'Notices'),
-    h('p', {}, NOTICES[0]),
-    h('p', {}, 'Third-party material used in this game:'),
-    h('ul', { class: 'gu-notices' }, NOTICES.slice(1).map((notice) => h('li', {}, notice))));
-  return () => {};
+  return redirectOld('about', ctx, params);
 }

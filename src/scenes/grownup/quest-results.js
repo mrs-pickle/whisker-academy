@@ -4,7 +4,7 @@ import { isHeartCheck } from '../../engine/heart-words.js';
 import { isCheckRecord, isPlacement, isQuestDetail, rebuildQuestDetail } from '../../engine/quest-results.js';
 import { childWords } from '../../ui/child-words.js';
 import { esc, FONT_URL, printHtml } from '../../ui/print-pages.js';
-import { cornerFrame } from './gate.js';
+import { redirectOld } from './gate.js';
 import { weekLabel } from './progress.js';
 
 
@@ -46,7 +46,7 @@ export function resultSections(detail) {
 
 const chipText = (chip) => `${chip.word} ${chip.label}${chip.built ? ` (built: ${chip.built})` : ''}`;
 
-const playedOn = (detail) => `Played on ${weekLabel(detail.day)}, taught up to lesson ${detail.taughtUpTo}.`;
+const playedOn = (detail) => `Played on ${weekLabel(detail.day)}, Lesson ${detail.taughtUpTo}.`;
 
 function questRecord(profile, content, states) {
   const baseline = profile.baseline;
@@ -77,8 +77,10 @@ export function resultsDocument(detail, cw = same, title = TITLE) {
 }
 
 export function mount(el, ctx, params = {}) {
-  const body = cornerFrame(el, ctx, params, 'quest-results');
-  if (!body) return () => {};
+  return redirectOld('quest-results', ctx, params);
+}
+
+export function answersInto(body, ctx, params = {}) {
   const cw = childWords(ctx);
   const index = Number(params.check);
   const chosen = params.check !== undefined && Number.isInteger(index) ? ctx.profile.checks?.[index] : undefined;
@@ -90,7 +92,7 @@ export function mount(el, ctx, params = {}) {
   }
   const record = questRecord(ctx.profile, ctx.content, ctx.states);
   if (!record) {
-    body.append(h('p', { class: 'gu-empty' }, cw("The Entrance Quest hasn't been played yet. It starts the first time your child presses Play.")));
+    body.append(h('p', { class: 'gu-empty' }, 'No answers here yet.'));
     return () => {};
   }
   const { detail } = record;
@@ -151,7 +153,7 @@ function drawResults(body, cw, detail, title) {
   body.append(...[
     noteFor(detail, cw) ? h('p', { class: 'gu-note' }, noteFor(detail, cw)) : null,
     h('p', { class: 'gu-hint' }, playedOn(detail)),
-    h('div', { class: 'gu-row' }, h('button', { type: 'button', class: 'gu-button gu-primary', onClick: () => { print().catch((err) => console.error('The Entrance Quest results could not be printed', err)); } }, 'Print')),
+    h('div', { class: 'gu-row' }, h('button', { type: 'button', class: 'gu-link gu-print-answers', onClick: () => { print().catch((err) => console.error('The Entrance Quest results could not be printed', err)); } }, 'Print these answers')),
     message,
     ...resultSections(detail).map((section) => h('section', { class: 'gu-quest-section' },
       h('h2', { class: 'gu-subtitle' }, section.title),

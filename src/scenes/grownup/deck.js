@@ -2,7 +2,7 @@ import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
 import { childWords } from '../../ui/child-words.js';
 import { cornerFrame, hasSoundCheck } from './gate.js';
-import { backToSkills, playBlock, rowsFor } from './skills.js';
+import { markingSection, skillLayout } from './skill.js';
 
 
 const KEYWORD_MAX = 20;
@@ -20,7 +20,7 @@ export function setCard(deck, g, patch) {
 }
 
 export const keywordNote = (keyword, audio, soundCheck = true) => (keyword && !audio.has(`w.${keyword}`)
-  ? (soundCheck ? 'No narrator clip yet. Record it in Sound check.' : "No narrator clip for this word yet, so the routine can't say it. Try another key word.")
+  ? (soundCheck ? 'No narrator clip yet. Record it in Narrator clips.' : "No narrator clip for this word yet, so the routine can't say it. Try another key word.")
   : '');
 
 export function mount(el, ctx, params = {}) {
@@ -56,8 +56,12 @@ export function mount(el, ctx, params = {}) {
       }, label)));
     };
     drawStatus();
+    return h('div', { class: 'gu-card-row', 'data-card': g, 'data-status': card.status }, h('span', { class: 'gu-grapheme' }, g), statusGroup);
+  };
+  const keywordRow = (card) => {
+    const g = card.g;
     const text = h('span', { class: 'gu-hint' });
-    const recordIt = h('button', { type: 'button', class: 'gu-button gu-small', onClick: () => record(cleanKeyword(input.value)) }, 'Record it');
+    const recordIt = h('button', { type: 'button', class: 'gu-link gu-small', onClick: () => record(cleanKeyword(input.value)) }, 'Record it');
     const note = h('span', { class: 'gu-keyword-note' }, text, recordIt);
     const drawNote = ( keyword) => {
       text.textContent = keywordNote(keyword, ctx.audio, hasSoundCheck(ctx));
@@ -74,17 +78,27 @@ export function mount(el, ctx, params = {}) {
       },
     }));
     drawNote(card.keyword);
-    return h('div', { class: 'gu-card-row' }, h('span', { class: 'gu-grapheme' }, g), statusGroup, input, note);
+    return h('div', { class: 'gu-card-row gu-keyword-row' }, h('span', { class: 'gu-grapheme' }, g), input, note);
   };
 
-  const played = rowsFor(ctx).find((r) => r.id === 'sounds');
+  const deck = h('div', { class: 'gu-deck' });
+  const learning = ctx.profile.deck.filter(( c) => c.status !== 'mastered');
+  const showAll = h('button', { type: 'button', class: 'gu-link gu-show-all', onClick: () => {
+    deck.replaceChildren(...ctx.profile.deck.map(row));
+    showAll.remove();
+  } }, `Show all ${ctx.profile.deck.length}`);
+  deck.replaceChildren(...learning.map(row));
+  const marked = ctx.profile.deck.filter(( c) => c.status === 'mastered').length;
   body.append(
-    backToSkills(ctx),
-    ...(played ? [playBlock(played, cw)] : []),
-    h('h2', { class: 'gu-subtitle' }, 'Your mark'),
-    h('p', {}, cw("Mark each sound card as your child's tutor sees it. Your mark only chooses what comes up more often in the sound-card drill. Marking a card \"Knows it\" never unlocks words; the lesson in Settings > Level does that.")),
-    h('p', { class: 'gu-hint' }, 'Key words are optional, and used only when More settings has the "Letter name, key word, sound" routine.'),
-    status,
-    h('div', { class: 'gu-deck' }, ctx.profile.deck.map(row)));
+    ...skillLayout(ctx, 'sounds'),
+    markingSection(cw('Mark the sounds your child knows'), marked,
+      status,
+      h('p', { class: 'gu-hint' }, `Still learning: ${learning.length}`),
+      deck,
+      learning.length === ctx.profile.deck.length ? null : showAll,
+      h('details', { class: 'gu-fold gu-keywords' },
+        h('summary', {}, 'Change key words'),
+        h('p', { class: 'gu-help' }, 'Optional. Used only when sound cards are said with letter name, key word, sound.'),
+        h('div', { class: 'gu-deck' }, ctx.profile.deck.map(keywordRow)))));
   return () => {};
 }

@@ -135,3 +135,62 @@ export const LESSONS = Object.freeze(TABLE.map(([id, concept, heartWords]) =>
   Object.freeze({ id, n: Number.parseInt(id, 10), concept, heartWords: Object.freeze([...heartWords]) })));
 
 export const CHOOSABLE_LESSONS = Object.freeze(LESSONS.filter((lesson) => lesson.n <= LAST_LESSON));
+
+
+const PLAIN_NAMES = Object.freeze({
+  1: 'Short a', 5: 'Short a words with m, s, t', 8: 'Short i', 10: 'Short a and short i words', 11: 'a before m and n (am, an)',
+  12: 'Short o', 15: 'Short u', 18: 'Short e', 19: 'Short vowels: a first look at all five',
+  20: 'Ending -s (cats)', 21: 'Ending -s that sounds like z (dogs)', 27: 'Letter l, part 2, and al', 44: 'ck (duck)', 45: 'sh (ship)', 48: 'ch (chip)', 69: 'tch (match)', 70: 'dge (badge)',
+  35: 'Short a review', 36: 'Short i review', 37: 'Short o review', 38: 'Short a, i and o review', 39: 'Short u review',
+  40: 'Short e review', 41: 'Short vowels: all five', 42: 'Double letters ff, ll, ss, zz',
+  46: 'th as in this', 47: 'th as in thin', 50: 'wh and ph', 51: 'ng (ring)', 52: 'nk (sink)', 53: 'Digraphs review 2',
+  54: 'Silent e: a_e (cake)', 55: 'Silent e: i_e (bike)', 56: 'Silent e: o_e (home)', 57: 'Silent e review 1; e_e (these)',
+  58: 'Silent e: u_e (cube, rule)', 59: 'Silent e review 2', 60: 'ce that says s (face)', 61: 'ge that says j (cage)',
+  62: 'Silent e review 3, and words that break the rule', 67: 'Compound words; two closed syllables', 68: 'Open and closed syllables', 72: 'Long vowels before two consonants: -ild, -old, -ind, -olt, -ost',
+  73: 'y that says long i (my)', 74: 'y that says long e (happy)', 77: 'ar (car)', 78: 'or, ore (for, more)', 80: 'er (fern)',
+  81: 'ir, ur (bird, fur)', 82: 'Spelling the er sound: er, ir, ur, w + or', 84: 'ai, ay (rain, day)', 85: 'ee, ea, ey (see, eat, key)',
+  86: 'oa, ow, oe (boat, snow, toe)', 87: 'ie, igh (pie, high)', 89: 'oo, u (book, put)', 90: 'oo (moon)', 91: 'ew, ui, ue (new, fruit, blue)',
+  93: 'au, aw, augh (haul, saw, caught)', 94: 'ea as in head, a as in want', 95: 'oi, oy (coin, boy)', 96: 'ou, ow (out, cow)',
+  98: 'Silent letters: kn, wr, mb', 111: 'ar, or at the end of a word (dollar, doctor)', 112: 'air, are, ear (hair, care, bear)',
+  113: 'ear (hear)', 114: 'Other spellings of long a: ei, eigh, ey, ea, aigh', 115: 'Other spellings of long u: ew, eu, ue, ou',
+  116: 'ough (bought, though)', 117: 'c that says s and g that says j (city, gem)', 118: 'ch as in chef and school; gn, gh; silent t',
+});
+
+const VOWEL_MARKS = Object.freeze({ ă: 'short a', ĭ: 'short i', ŏ: 'short o', ŭ: 'short u', ĕ: 'short e', ā: 'long a', ē: 'long e', ī: 'long i', ō: 'long o', ū: 'long u' });
+
+function plainConcept(concept) {
+  return concept
+    .replace(/\bVCe\b/g, 'silent e')
+    .replace(/\bFLSZ\b/g, 'double letters')
+    .replace(/\s*\((?:incl\. )?C*V*C+\b[^)]*\)/g, '')
+    .replace(/\b(?:VC|CVC|CCCVC)\b( and)?/g, '')
+    .replace(/(\S+) \/([^/]+)\//g, (_, spelling, sound) => {
+      const said = VOWEL_MARKS[ (sound)] ?? sound;
+      const named = /^[a-z]$/.test(spelling) ? `Letter ${spelling}` : spelling;
+      return said === spelling.replace(/^-/, '') ? named : `${named} (says ${said})`;
+    })
+    .replace(/\/([^/]+)\//g, (_, sound) => VOWEL_MARKS[ (sound)] ?? sound)
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+const NOT_PLAIN = /[/ăĭŏŭĕāēīōūŋəɪʊʃʒθðæɑɔ]|\bVCe\b|\bFLSZ\b|\bC+V+C*\b/;
+
+export function plainLessonName(n) {
+  const lesson = LESSONS.find((l) => l.n === n);
+  if (!lesson) return `Lesson ${n}`;
+  const name = PLAIN_NAMES[ (lesson.n)] ?? plainConcept(lesson.concept);
+  return name === '' || NOT_PLAIN.test(name) ? `Lesson ${lesson.n}` : name;
+}
+
+export const CHAPTER_NAMES = Object.freeze([
+  [1, 41, 'Letters and short vowels'],
+  [42, 53, 'Double letters and digraphs'],
+  [54, 62, 'Silent e'],
+  [63, 68, 'Endings and syllables'],
+  [69, 76, 'More ending patterns'],
+  [77, 83, 'Vowels with r'],
+  [84, 98, 'Vowel teams'],
+  [99, 110, 'Suffixes and prefixes'],
+  [111, 128, 'More spellings and word parts'],
+].map((entry) => Object.freeze(entry)));

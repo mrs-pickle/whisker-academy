@@ -6,9 +6,10 @@ import { rWordsOpen } from '../engine/session-builder.js';
 import { createActivityView, wait } from '../activities/cards.js';
 import { earnMadePage, earnPage } from '../profile/pages.js';
 import { COPILOT_HELP, layeredArt } from '../ui/components.js';
+import { createPartsProgress, partsBar } from '../ui/parts-bar.js';
 import { castArt } from '../ui/story-stage.js';
 import { TH_TIPS } from '../ui/tips.js';
-import { dictateWords, readLines, readPassage, sectionOpen } from './reading-check.js';
+import { dictateWords, QUEST_DEADLINES, readLines, readPassage, sectionOpen } from './reading-check.js';
 import { createActiveClock, libraryForTheDay, partsForTheDay } from './session.js';
 
 
@@ -23,6 +24,7 @@ const VOICE = Object.freeze({
   thanks: 'v.check.thanks',
   done: 'v.check.done',
 });
+export const CHECK_PARTS = Object.freeze(['reading words', 'made-up words', 'spelling', 'a story']);
 const CHEER_MS = 1800;
 
 export const formFor = (content, settings, profile) => checkForm(content?.checks ?? {}, {
@@ -72,6 +74,11 @@ export function mount(el, ctx) {
     doc.removeEventListener('keydown', onInput, true);
   };
   const view = createActivityView(el, ctx, { name: 'check', bg: 'bg/hall' });
+  const bar = partsBar([...CHECK_PARTS]);
+  view.root.append(bar);
+  const progress = createPartsProgress(bar, { now: () => clock.ms() });
+  const begin = (at, most, part) => progress.begin(at, { most, budgetMs: part ? Math.max(0, QUEST_DEADLINES[part] - clock.ms()) : 0 });
+  const wordsIn = (lines) => lines.reduce((n, l) => n + l.words.length, 0);
   let box = null;
   const closeBox = () => {
     box?.remove();
@@ -105,15 +112,23 @@ export function mount(el, ctx) {
     view.show(hall('sit'));
     await view.prompt([VOICE.welcome]);
 
-    const real = await readLines(view, linesOf('real'), { open, voice: VOICE.lines, helpText: CHECK_HELP });
+    begin(0, wordsIn(linesOf('real')), 'real');
+    const real = await readLines(view, linesOf('real'), { open, voice: VOICE.lines, helpText: CHECK_HELP, onStep: progress.step });
+    progress.end();
     if (real.lines.length > 0 && view.live()) await view.say([VOICE.thanks], 700);
-    const madeUp = await readLines(view, linesOf('nonsense'), { open, voice: VOICE.lines, helpText: CHECK_HELP, tipsFor: thTips });
+    begin(1, wordsIn(linesOf('nonsense')), 'nonsense');
+    const madeUp = await readLines(view, linesOf('nonsense'), { open, voice: VOICE.lines, helpText: CHECK_HELP, tipsFor: thTips, onStep: progress.step });
+    progress.end();
     if (madeUp.lines.length > 0 && view.live()) await view.say([VOICE.thanks], 700);
     const words = form.dictation.map(d => (records.get(d.w)));
-    const dictation = await dictateWords(view, words, { open: () => sectionOpen('dictation', clock.ms()), voice: VOICE.dictation });
+    begin(2, words.length, 'dictation');
+    const dictation = await dictateWords(view, words, { open: () => sectionOpen('dictation', clock.ms()), voice: VOICE.dictation, onStep: progress.step });
+    progress.end();
+    begin(3, 1);
     const passage = view.live() ? await readPassage(view, form.passage, VOICE.passage, { stop: true, note: STORY_VOICE_NOTE }) : null;
     if (!view.live()) return;
     stopClock();
+    progress.end();
 
     const day = ctx.day;
     const record = checkRecord({ day, form, lines: [...real.lines, ...madeUp.lines], dictation, passage });

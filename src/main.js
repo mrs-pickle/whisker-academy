@@ -11,7 +11,7 @@ import { todayFrom } from './core/dates.js';
 import { createRng } from './core/rng.js';
 import { createAudio, unlockOnGestures } from './core/audio.js';
 import { createRouter, parseLaunch } from './core/router.js';
-import { mountStage, applyComfort } from './core/stage.js';
+import { mountStage, applyComfort, isFreeScene } from './core/stage.js';
 import { h } from './core/dom.js';
 import { speakerButton, fullscreenButton } from './ui/components.js';
 import { createHome, homeParams } from './ui/home.js';
@@ -184,7 +184,7 @@ async function boot() {
     if (store.registered()) sceneLayer.setAttribute('data-student', store.student);
     else sceneLayer.removeAttribute('data-student');
   };
-  game.router = createRouter(sceneLayer, game, { onNavigate: (name) => { audio.stop(); setReplay(null); home.arrived(name); mute.arrived(name); markStudent(); } });
+  game.router = createRouter(sceneLayer, game, { onNavigate: (name) => { audio.stop(); setReplay(null); stage.setFree(isFreeScene(name)); home.arrived(name); mute.arrived(name); markStudent(); } });
 
   unlockOnGestures(window, audio);
   document.addEventListener('visibilitychange', () => {

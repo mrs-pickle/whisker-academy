@@ -38,8 +38,6 @@ export const RESTORED_KEPT_PIN = "Backup restored. Your child's progress and the
 
 export const deviceQuestion = (name, students) => `Restore "${name}"? It holds everything from a device (${students === 1 ? 'one student' : `${students} students`}). It replaces every student on this device, the settings (including the grown-up PIN) and the recordings with the ones in the file.`;
 
-export const studentQuestion = (name, { hasProgress = true }) => `Restore "${name}"? It holds one student's progress${hasProgress ? '' : ' (none yet: it was saved before setup was finished)'}. Choose where it goes. Replacing a student's progress cannot be undone; the grown-up PIN stays as it is, unless the student it replaces is the only one here.`;
-
 
 export async function restoreTargets(ctx, { kind, hasProgress }) {
   if (kind === 'device') return [{ how: 'device', id: null, label: 'Restore everything on this device', keepPin: false }];
@@ -51,7 +49,7 @@ export async function restoreTargets(ctx, { kind, hasProgress }) {
   if (list.length < MAX_STUDENTS && hasProgress) targets.push({ how: 'add', id: null, label: 'Add it as a new student', keepPin: true });
   for (const { id } of list) {
     const name = (await readSaved(store.base, id)).profile.princessName.trim();
-    targets.push({ how: 'replace', id, label: name ? `Replace ${name}'s progress with it` : 'Replace this student\'s progress with it', keepPin: list.length > 1 });
+    targets.push({ how: 'replace', id, name, label: name ? `Replace ${name}'s progress with it` : 'Replace this student\'s progress with it', keepPin: list.length > 1 });
   }
   return targets;
 }
@@ -119,9 +117,24 @@ export async function applyRestore(ctx, target, text, { safety = true } = {}) {
   return { ok: true, kept };
 }
 
-export const SAFETY_KEPT = 'The progress from before the restore is kept on this device: "Put back the progress from before the last restore" on Backup & restore brings it back.';
+export const SAFETY_FIRST = "We keep a copy of what's here now first, so you can undo this.";
 
-export function restoreControls(ctx, { needsPin = false, onRestored, label = 'Choose a backup file' } = {}) {
+export function fileLine(student, saved, { hasProgress = true } = {}) {
+  const who = student.name || 'a student with no name yet';
+  const where = student.lesson === null ? '' : ` at Lesson ${student.lesson}`;
+  const when = saved ? ` (saved ${dateWords(Date.parse(`${saved}T00:00:00Z`))})` : '';
+  return `This backup has ${who}${where}${when}.${hasProgress ? '' : ' It has no progress yet.'}`;
+}
+
+export function sameStudentFirst(targets, name) {
+  const want = name.trim().toLowerCase();
+  const i = want === '' ? -1 : targets.findIndex((t) => t.how === 'replace' && (t.name ?? '').toLowerCase() === want);
+  return i <= 0 ? targets : [targets[i], ...targets.slice(0, i), ...targets.slice(i + 1)];
+}
+
+export const SAFETY_KEPT = 'The progress from before the restore is kept on this device: "Put back the progress from before the last restore" on Backup brings it back.';
+
+export function restoreControls(ctx, { needsPin = false, onRestored, onOpen, label = 'Choose a backup file' } = {}) {
   const cw = childWords(ctx, { always: true });
   const lock = createLock();
   const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
@@ -134,7 +147,7 @@ export function restoreControls(ctx, { needsPin = false, onRestored, label = 'Ch
   const pick = (file) => lock.run(async () => {
     input.value = '';
     picked = null;
-    confirmBox.hidden = true;
+    close();
     message.textContent = '';
     if (!file) return;
     let text;
@@ -149,22 +162,26 @@ export function restoreControls(ctx, { needsPin = false, onRestored, label = 'Ch
     if (!checked.ok) { message.textContent = checked.reason; return; }
     if (needsPin && !checked.hasPin) { message.textContent = NO_PIN_MESSAGE; return; }
     picked = { name: file.name, text };
-    const targets = await restoreTargets(ctx, checked);
-    const question = checked.kind === 'device' ? deviceQuestion(file.name, checked.students)
-      : targets.length > 1 || targets[0].keepPin ? studentQuestion(file.name, checked) : restoreQuestion(file.name, checked, cw);
     const preview = previewBackup(text);
+    const one = checked.kind !== 'device' && preview?.students.length === 1 ? preview.students[0] : null;
+    const targets = sameStudentFirst(await restoreTargets(ctx, checked), one?.name ?? '');
+    const choosing = checked.kind !== 'device' && (targets.length > 1 || targets[0].keepPin);
+    const question = checked.kind === 'device' ? deviceQuestion(file.name, checked.students)
+      : choosing ? null : restoreQuestion(file.name, checked, cw);
     confirmBox.replaceChildren(...[
-      h('div', { class: 'gu-restore-preview' },
-        h('p', { class: 'gu-label' }, 'In this backup:'),
-        h('ul', {}, (preview ? previewLines(preview) : []).map((line) => h('li', {}, line)))),
-      h('p', {}, question),
-      needsPin ? null : h('p', { class: 'gu-hint' }, "Before anything is replaced, a copy of the progress here now is kept on this device, so you can put it back. You'll be asked a grown-up's sum."),
+      h('div', { class: 'gu-restore-preview' }, one && preview
+        ? h('p', {}, fileLine(one, preview.saved, checked))
+        : [h('p', { class: 'gu-label' }, 'In this backup:'),
+          h('ul', {}, (preview ? previewLines(preview) : []).map((line) => h('li', {}, line)))]),
+      question ? h('p', {}, question) : null,
+      needsPin ? null : h('p', { class: 'gu-hint' }, SAFETY_FIRST),
       h('div', { class: 'gu-row gu-wrap' },
         targets.map((target, i) => h('button', { type: 'button', class: ['gu-button', i === 0 && 'gu-primary'], 'data-restore': target.how,
           onClick: () => { restore(target); } }, target.label)),
-        h('button', { type: 'button', class: 'gu-button', onClick: () => { picked = null; confirmBox.hidden = true; } }, 'Cancel')),
+        h('button', { type: 'button', class: 'gu-button', onClick: () => { picked = null; close(); } }, 'Cancel')),
     ].filter((node) => node !== null));
     confirmBox.hidden = false;
+    onOpen?.(true);
     confirmBox.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   });
 
@@ -173,7 +190,7 @@ export function restoreControls(ctx, { needsPin = false, onRestored, label = 'Ch
     if (!file) return;
     if (!(await askGrownUp(ctx))) { message.textContent = 'Nothing was restored.'; return; }
     picked = null;
-    confirmBox.hidden = true;
+    close();
     const result = await applyRestore(ctx, target, file.text, { safety: !needsPin });
     if (!result.ok) { message.textContent = result.reason; return; }
     const done = target.how === 'device' ? DEVICE_RESTORED : target.keepPin ? cw(RESTORED_KEPT_PIN) : cw(RESTORED_MESSAGE);
@@ -184,6 +201,11 @@ export function restoreControls(ctx, { needsPin = false, onRestored, label = 'Ch
     message.textContent = "The backup couldn't be restored here.";
   });
 
+  function close() {
+    const was = !confirmBox.hidden;
+    confirmBox.hidden = true;
+    if (was) onOpen?.(false);
+  }
   const choose = h('button', { type: 'button', class: 'gu-button gu-restore-choose', onClick: () => input.click() }, label);
   return { nodes: [choose, input, confirmBox, message], message };
 }

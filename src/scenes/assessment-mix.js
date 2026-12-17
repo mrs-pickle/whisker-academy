@@ -21,7 +21,7 @@ const SOUND_TILE = 130;
 
 export const soundClips = (item) => cardSoundClips( (item.g));
 
-export async function askMix(view, plan, { open, helpText }) {
+export async function askMix(view, plan, { open, helpText, onStep }) {
   const answers = [];
   if (!view.live()) return answers;
   const introduced = new Set();
@@ -132,6 +132,7 @@ export async function askMix(view, plan, { open, helpText }) {
       continue;
     }
     answers.push({ item, ...got });
+    onStep?.(answers.length);
   }
   banner.remove();
   return answers;

@@ -5,52 +5,72 @@ import { HEROES, heroOf, withHero } from '../../profile/hero.js';
 import { childWords } from '../../ui/child-words.js';
 import { MIX_IT_UP, normalizeSettings } from '../../profile/settings.js';
 import { BREAK_STYLES } from '../break.js';
-import { askGrownUp, checkPin, cornerFrame, hashPin, hasSoundCheck, isValidPin } from './gate.js';
+import { askGrownUp, checkPin, cornerFrame, hashPin, isValidPin } from './gate.js';
 import { cleanName, HERO_LABELS, NAME_MAX } from './setup.js';
-import { startOverSection } from './start-over.js';
+import { testSoundControls } from './sound.js';
 import { closeAdultGate } from '../../ui/adult-gate.js';
 
 
-export const SETTING_HELP = Object.freeze({
+export const SETTING_HELP = Object.freeze(Object.fromEntries(Object.entries({
   taughtUpTo: { label: "Your child's lesson",
-    help: "The UFLI lesson your child is on. Everything your child reads or spells uses only patterns up to this lesson. Your child's tutor can move it here at any time; each move asks first, and is kept as \"set by you\" beside the game's own moves. With Move up automatically on, the game also moves up by itself, one UFLI lesson at a time, after a session that goes well. Moving up here brings the heart words of each new lesson onto the heart word list (Skills > Heart words) as learning, the same as when the game moves up: the game teaches them, and a word becomes known once your child reads it well. Moving back hides later words from the sessions; the progress on them is kept for when the lesson moves up again. Rewards and history always stay." },
-  autoMoveUp: { label: 'Move up automatically',
-    help: "When your child finishes a session with 85% or better, once some of the current UFLI lesson's own words have come up, the game moves to the next UFLI lesson. The score counts only answers the game can mark, at least 10 of them: self-checked answers are left out, and each Pass counts as a miss. There is no daily limit: a good Play more session moves up too. Anything missed or passed in that session comes back early in the next sessions until your child gets it right. Heart words from a lesson the game moves into are taught as learning words, not marked known. If you move the lesson back while this is on, the next good session moves it up again: turn this off to keep the lesson where you set it." },
+    short: 'Pick the last lesson your child was taught.',
+    more: "Everything your child reads or spells uses only what is taught up to this lesson. Moving up brings that lesson's heart words in as learning. Moving back hides later words; their progress is kept. Rewards and history always stay." },
+  autoMoveUp: { label: 'Move up on its own',
+    short: 'When your child gets 85% or more right in a lesson, the game moves up. You can always move back.',
+    more: 'Only answers the game can mark count, at least 10 of them, and a Pass counts as a miss. Anything missed in that lesson comes back early. If you move back while this is on, a good lesson moves up again.' },
   sessionMinutes: { label: 'Session length',
-    help: "About how long a day's adventure lasts, in active minutes, with short movement breaks between rounds." },
+    short: "About how long a day's adventure lasts, with short movement breaks between rounds." },
   copilot: { label: 'A grown-up helper plays along',
-    help: "Whether a grown-up usually sits with your child. On: you judge the reading with ✓ Yes, ↻ Try again or 🔊 Help. Off: your child hears the word or sound said and self-checks, and those moments aren't scored. Your child can switch it at the start of each session." },
-  sShContrast: { label: 's and sh contrasts',
-    help: "On: 's' and 'sh' are put side by side as choices: listening pairs from lesson 45 (sip or ship?), sound cards, letter tiles and word chains. Off: 'sh' words are still read and spelled, but 's' is never put beside 'sh' as a choice." },
+    short: 'On: you mark each word your child reads. Off: the words are self-checked and not scored.',
+    more: 'Your child can switch it at the start of each session, on the screen "Grown-up playing today?".' },
+  sShContrast: { label: 'Practice s vs sh (sip, ship)',
+    short: 'Puts s and sh side by side as choices, so your child hears the difference.',
+    more: "On by default. Off: sh words are still read and spelled, but s is never offered beside sh as a choice." },
   ieEmphasis: { label: 'Extra short i and short e practice',
-    help: 'Adds i/e listening pairs (pig/peg, sit/set) and picks words with short i or e more often.' },
-  endingPairs: { label: 'Ending sound pairs',
-    help: 'Listening pairs that differ only in the last sound, such as bus or but, kiss or kit, back or bat. A pair comes when it is new or due for review, and only once your child\'s tutor has taught both words.' },
+    short: 'More listening pairs like pig and peg, and more words with short i or e.' },
+  endingPairs: { label: 'Words that differ at the end (bus, but)',
+    short: 'Listening pairs that differ only in the last sound, once both words are taught.' },
   wordsAlone: { label: 'Words alone after the story',
-    help: 'Right after story time, 3 or 4 short words from the page just read, each on its own card with no picture and no sentence, to read the way a tutor shows single words. The sound cards give up as many places, so the lesson does not grow longer.' },
-  writeIt: { label: 'Write it after a missed word',
-    help: 'Now and then, at most twice a lesson, after a missed word: the word shows large, your child taps each sound as it plays, then writes it on the screen pad or on paper, chalkboard or sand, and flips to compare. Your child checks it, alone. It is never scored and never comes during a break.' },
-  newWordPace: { label: 'New-word pace',
-    help: "How many new words come into each session. Steady is the usual pace. Gentle brings fewer, for a child who likes more practice first. Quick brings more, and more again in a big lesson, for a child racing ahead; with \"Play more\" at the end of a session your child can play several sessions a day, each with its own new words. Every pace uses only the lessons taught up to the current one: once they have all come up, they are practiced until the lesson moves on." },
-  cardRoutine: { label: 'Sound card routine',
-    help: "How your child answers a sound card, to match the tutor's drill. \"Letter name, key word, sound\" is used only for cards with a key word (set them in Skills > Sounds); other cards stay sound only." },
-  breakStyle: { label: 'Movement break style',
-    help: 'The kind of 30–60 second movement break between rounds. Mix it up plays all five in turn, so none comes back until the others have had a go. Pick one to play only that.' },
+    short: 'After story time, 3 or 4 words from the page, each alone on a card.',
+    more: 'This is how a tutor shows single words. The sound cards give up as many places, so the lesson is no longer.' },
+  writeIt: { label: 'Write a missed word',
+    short: 'Now and then, after a missed word, your child writes it and checks it. Never scored.',
+    more: 'At most twice a lesson: the word shows large, each sound plays, then your child writes it on the screen pad or on paper and flips to compare.' },
+  newWordPace: { label: 'New words each lesson',
+    short: 'How many new words come into each session. Usual suits most children.',
+    more: 'Fewer is for a child who likes more practice first. More is for a child racing ahead. Every choice uses only the lessons taught so far.' },
+  cardRoutine: { label: 'How sound cards are said',
+    short: "Match the tutor's drill: the sound only, or letter name, key word, then sound.",
+    more: 'Letter name, key word, sound is used only for cards that have a key word.' },
+  breakStyle: { label: 'Movement breaks',
+    short: 'The kind of short movement break between rounds. Mix it up plays all five in turn.' },
   textSpacing: { label: 'Text spacing',
-    help: 'Wide spaces the letters and the words a little further apart.' },
-  tint: { label: 'Background tint',
-    help: 'Changes the background color of the game.' },
+    short: 'Wide spaces the letters and words a little further apart.' },
+  tint: { label: 'Background color',
+    short: 'Changes the background color of the game.' },
   muted: { label: 'Game sound',
-    help: 'Off: nothing in the game plays aloud, not the narrator, the words and sounds, your recordings or the effects, and nothing waits for them. It is the same as the speaker-with-a-slash button beside the replay speaker at the top left, and it is kept on this device for both students. Pressing the replay speaker while the sound is off turns it back on.' },
-  pin: { label: 'Grown-up PIN',
-    help: "The PIN that opens this corner (4 to 8 digits). If you forget it, tap \"Forgot your PIN?\" on the gate and answer a grown-up's sum, then choose a new PIN here. Changing the PIN asks the sum too." },
-  printWords: { label: '"Words I can read" strip',
-    help: 'A printed coloring page has a line along the bottom with up to 4 words your child built that day, like "Words I can read: mop • net • bell". Turn it off to print the page alone.' },
+    short: 'Off: nothing in the game plays aloud. Kept on this device for every student.',
+    more: 'It is the same as the speaker button with a slash at the top left of the game. Pressing the replay speaker while the sound is off turns it back on.' },
+  pin: { label: 'Change PIN',
+    short: 'The PIN opens this corner: 4 to 8 digits. Changing it asks the sum too.',
+    more: "If you forget the PIN, tap \"Forgot your PIN?\" on the gate and answer a grown-up's sum, then choose a new one here." },
+  printWords: { label: 'Add a "Words I can read" strip',
+    short: 'Prints up to 4 words your child built that day along the bottom of the page.' },
   flash: { label: "Kitty's blink game",
-    help: "On: at the end of story time on a reread day (every 5th lesson), with you alongside, a word your child already reads well shows, then fades. Your child can peek again as often as needed, and there is never a limit on answering; the word always comes back with its sound. It opens only once your child reads 20 words well, with high accuracy over the last 5 sessions, so it may not appear for a while. The research suggests this only as an option once accuracy is secure, and found no study of it as training; rereads are what build fluency. If your child dislikes it, turn it off: nothing is lost." },
-  tipsSeen: { label: 'Grown-up tips',
-    help: 'Directions meant for you (when to judge, waiting before you help, when to start timing) are never spoken aloud. Each shows once, in a small box, the first time it is needed, and goes after your first tap. Press the button to see them all once more.' },
-});
+    short: 'A quick word-flash game on reread days. Optional.',
+    more: 'On by default. It opens only once your child reads 20 words well. A word shows, then fades; your child can peek again, with no time limit. Research offers it only as an option once accuracy is secure; rereads build fluency.' },
+  tipsSeen: { label: 'Show grown-up tips again',
+    short: 'Each tip for you shows once, the first time it is needed. This brings them all back.' },
+}).map(([key, entry]) => [key, Object.freeze({ ...entry, help: entry.more ? `${entry.short} ${entry.more}` : entry.short })])));
+
+export const SETTING_GROUPS = Object.freeze([
+  ['Everyday', ['sessionMinutes', 'muted', 'breakStyle', 'copilot'], { open: true }],
+  ['Easier to see', ['textSpacing', 'tint'], {}],
+  ['Teaching choices', ['sShContrast', 'ieEmphasis', 'endingPairs', 'wordsAlone', 'writeIt', 'newWordPace', 'cardRoutine', 'flash'], { summary: 'Most families leave these as they are.' }],
+  ['Names, PIN and tips', ['names', 'pin', 'tipsSeen'], {}],
+].map(([label, keys, options]) => Object.freeze([label, Object.freeze(keys), Object.freeze(options)])));
+
+export const SET_ELSEWHERE = Object.freeze({ taughtUpTo: 'level', autoMoveUp: 'level', printWords: 'report' });
 
 const capitalized = (id) => id.charAt(0).toUpperCase() + id.slice(1);
 const BREAK_LABELS = Object.freeze({ ballet: 'Ballet', jumps: 'Jumping', swim: 'Swimming', stretch: 'Cat stretch', parade: 'Royal parade' });
@@ -64,7 +84,7 @@ const CHOICES = Object.freeze({
   endingPairs: [[true, 'On'], [false, 'Off']],
   writeIt: [[true, 'On'], [false, 'Off']],
   wordsAlone: [[true, 'On'], [false, 'Off']],
-  newWordPace: [['gentle', 'Gentle'], ['steady', 'Steady'], ['quick', 'Quick']],
+  newWordPace: [['gentle', 'Fewer'], ['steady', 'Usual'], ['quick', 'More']],
   flash: [[true, 'On'], [false, 'Off']],
   cardRoutine: [['sound', 'Sound only'], ['name-key-sound', 'Letter name, key word, sound']],
   breakStyle: [[MIX_IT_UP, 'Mix it up'], ...BREAK_STYLES.map((style) => [style, BREAK_LABELS[ (style)] ?? capitalized(style)])],
@@ -72,6 +92,8 @@ const CHOICES = Object.freeze({
   tint: TINTS.map((tint) => [tint, capitalized(tint)]),
   muted: [[false, 'On'], [true, 'Off']],
 });
+
+export const moreAbout = (text, cw = (t) => t) => (text ? h('details', { class: 'gu-more-about' }, h('summary', {}, 'More about this'), h('p', { class: 'gu-help' }, cw(text))) : null);
 
 export const updateSetting = (settings, key, value) => normalizeSettings({ ...settings, [key]: value });
 
@@ -109,9 +131,10 @@ export function mount(el, ctx, params = {}) {
   };
 
   const row = (key, ...control) => h('section', { class: 'gu-setting', 'data-setting': key },
-    h('h2', { class: 'gu-setting-label' }, cw(SETTING_HELP[key].label)),
-    h('p', { class: 'gu-help' }, cw(SETTING_HELP[key].help)),
-    ...control);
+    h('h3', { class: 'gu-setting-label' }, cw(SETTING_HELP[key].label)),
+    h('p', { class: 'gu-help' }, cw(SETTING_HELP[key].short)),
+    ...control.filter((c) => c !== null && c !== false),
+    moreAbout(SETTING_HELP[key].more, cw));
 
   const segmented = (key) => {
     const group = h('div', { class: 'gu-segmented', role: 'group', 'aria-label': cw(SETTING_HELP[key].label) });
@@ -175,33 +198,23 @@ export function mount(el, ctx, params = {}) {
   h('button', { type: 'submit', class: 'gu-button' }, 'Save names'),
   nameMessage);
 
-  body.append(
-    status,
-    h('p', { class: 'gu-hint' }, cw("Your child's lesson and Move up automatically are on Level.")),
-    row('sessionMinutes', segmented('sessionMinutes')),
-    row('newWordPace', segmented('newWordPace')),
-    row('copilot', segmented('copilot')),
-    row('sShContrast', segmented('sShContrast')),
-    row('ieEmphasis', segmented('ieEmphasis')),
-    row('endingPairs', segmented('endingPairs')),
-    row('wordsAlone', segmented('wordsAlone')),
-    row('writeIt', segmented('writeIt')),
-    row('cardRoutine', segmented('cardRoutine')),
-    row('breakStyle', segmented('breakStyle')),
-    row('textSpacing', segmented('textSpacing')),
-    row('tint', segmented('tint')),
-    row('muted', segmented('muted')),
-    row('flash', segmented('flash')),
-    row('tipsSeen', tipsAgain, tipsMessage),
-    row('pin', pinForm),
-    h('section', { class: 'gu-setting', 'data-setting': 'names' },
-      h('h2', { class: 'gu-setting-label' }, 'Names'),
-      h('p', { class: 'gu-help' }, cw(hasSoundCheck(ctx) ? 'The names your child sees in the game, for the hero and the kitten. To have the narrator say them, record them in Sound check.' : 'The names your child sees in the game, for the hero and the kitten.')),
+  const rows = {
+    names: () => h('section', { class: 'gu-setting', 'data-setting': 'names' },
+      h('h3', { class: 'gu-setting-label' }, 'Names and hero'),
+      h('p', { class: 'gu-help' }, cw('The names your child sees in the game, for the hero and the kitten.')),
       h('div', { 'data-setting': 'hero' },
         h('p', { class: 'gu-label' }, 'The hero'),
         heroChoices,
-        h('p', { class: 'gu-help' }, cw('The hero your child sees, and the word the narrator uses. Coloring pages already earned keep their pictures.'))),
+        moreAbout(cw('The hero your child sees, and the word the narrator uses. Coloring pages already earned keep their pictures.'), cw)),
       nameForm),
-    startOverSection(ctx));
+    pin: () => row('pin', pinForm),
+    tipsSeen: () => row('tipsSeen', tipsAgain, tipsMessage),
+    muted: () => row('muted', segmented('muted'), h('div', { class: 'gu-test-row' }, testSoundControls(ctx, { primary: false }))),
+  };
+  body.append(
+    status,
+    ...SETTING_GROUPS.map(([label, keys, options]) => h('details', { class: 'gu-group', 'data-group': label, ...(options.open ? { open: true } : {}) },
+      h('summary', { class: 'gu-group-summary' }, label, options.summary ? h('span', { class: 'gu-group-note' }, ` ${options.summary}`) : null),
+      keys.map((key) => (rows[key] ? rows[key]() : row( (key), segmented( (key))))))));
   return () => { closeAdultGate(); };
 }

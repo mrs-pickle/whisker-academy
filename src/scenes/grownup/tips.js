@@ -1,10 +1,13 @@
 import { h } from '../../core/dom.js';
 import { childWords } from '../../ui/child-words.js';
 import { COPILOT_HELP } from '../../ui/components.js';
-import { cornerFrame } from './gate.js';
+import { FLAVOUR } from '../../core/flavour.js';
+import { NARRATION_CREDIT, NOTICES, PRIVACY_PAGE, SOUNDS_CREDIT } from './about.js';
+import { createLock } from '../../core/lock.js';
+import { cornerFrame, hasScreen } from './gate.js';
 
 export const STOP_TIP = 'To stop part-way, press the Home button (the house), or close the tab. The rounds finished are kept, and the next visit carries on from the next stone.';
-export const PRINT_TIP = 'To print a coloring page, open it in the color-in room and hold the print button for 3 seconds. To print every page your child has earned and not printed yet, press Print all new pages on the Coloring pages screen.';
+export const PRINT_TIP = 'To print a coloring page, open it in the color-in room and hold the print button for 3 seconds. To print every page your child has earned and not printed yet, press Print new pages in Report & print.';
 
 export const UNDO_TIP = 'Tapped by mistake? Press ↶ Undo. It takes back your last tap, and the word comes up again.';
 export const CONTINUE_TIP = 'At the end of a part, you get one more step: Continue or Undo. Press 1 or Enter to go on.';
@@ -23,17 +26,47 @@ export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'tips');
   if (!body) return () => {};
   const cw = childWords(ctx);
-  body.append(
-    h('ul', { class: 'gu-tips' }, TIPS.map((tip) => h('li', {}, cw(tip)))),
-    h('h2', { class: 'gu-subtitle' }, "On the Grown-up's turn"),
-    h('p', {}, 'Press 1 for ✓ Yes, 2 for ↻ Try again, 3 for 🔊 Help, and 4 for → Pass, without reaching for the trackpad. The "?" on the banner shows the scoring rule.'),
-    h('p', {}, UNDO_TIP),
-    h('p', {}, CONTINUE_TIP),
-    h('p', {}, PASS_TIP),
-    h('p', {}, cw(TAKE_BACK_TIP)),
-    h('p', {}, 'On the screen before each adventure, "Grown-up playing today?" has Yes or No. On days with no grown-up, choose No: those moments become self-checks and are not scored. (More settings has the usual answer.)'),
-    h('h2', { class: 'gu-subtitle' }, 'Stopping and printing'),
-    h('p', {}, cw(STOP_TIP)),
-    h('p', {}, cw(PRINT_TIP)));
+  const family = (ctx.flavour ?? FLAVOUR) !== 'app';
+  const credits = creditsFold(family);
+  const privacyScreen = hasScreen(ctx, 'privacy');
+  const creditsScreen = hasScreen(ctx, 'credits');
+  const lock = createLock();
+  const open = (name) => { lock.run(() => ctx.router.go(`grownup/${name}`, { unlocked: true })).catch((err) => console.warn(`${name} could not open`, err)); };
+  const fold = (title, ...children) => h('details', { class: 'gu-fold' }, h('summary', {}, title), ...children);
+  body.append(...[
+    h('h2', { class: 'gu-subtitle' }, `${TIPS.length} ways to help at home`),
+    h('ol', { class: 'gu-tips' }, TIPS.map((tip) => h('li', {}, cw(tip)))),
+    fold('Printing a coloring page', h('p', {}, cw(PRINT_TIP))),
+    fold('During a lesson',
+      h('p', {}, UNDO_TIP),
+      h('p', {}, CONTINUE_TIP),
+      h('p', {}, PASS_TIP),
+      h('p', {}, cw(TAKE_BACK_TIP)),
+      h('p', {}, cw('Before each adventure, "Grown-up playing today?" asks Yes or No. With no grown-up, choose No: those moments become self-checks.')),
+      h('p', {}, cw(STOP_TIP))),
+    fold('Using a keyboard',
+      h('p', {}, 'On the Grown-up\'s turn, press 1 for ✓ Yes, 2 for ↻ Try again, 3 for 🔊 Help, and 4 for → Pass. The "?" on the banner shows the scoring rule.')),
+    fold('About Whisker Academy',
+      h('p', {}, cw("Meadowlark's World: Whisker Academy is a home practice game for reading and spelling, played with a grown-up beside your child.")),
+      h('p', {}, 'It practices only what has been taught, in UFLI Foundations order.'),
+      h('p', {}, 'Nothing leaves this device unless you share it.')),
+    h('p', { class: 'gu-row gu-wrap gu-help-links' },
+      privacyScreen
+        ? h('button', { type: 'button', class: 'gu-link gu-privacy-link', onClick: () => open('privacy') }, 'Privacy')
+        : h('a', { class: 'gu-link gu-privacy-link', href: PRIVACY_PAGE, target: '_blank', rel: 'noopener' }, 'Privacy'),
+      creditsScreen ? h('span', { class: 'gu-sep', 'aria-hidden': 'true' }, '·') : null,
+      creditsScreen ? h('button', { type: 'button', class: 'gu-link gu-credits-link', onClick: () => open('credits') }, 'Credits') : null),
+    creditsScreen ? null : credits,
+  ].filter((node) => node !== null));
   return () => {};
+}
+
+function creditsFold(family) {
+  return h('details', { class: 'gu-fold gu-credits', id: 'credits' },
+    h('summary', {}, 'Credits'),
+    family ? h('p', {}, NARRATION_CREDIT) : null,
+    h('p', {}, SOUNDS_CREDIT),
+    h('p', {}, NOTICES[0]),
+    h('p', {}, 'Third-party material used in this game:'),
+    h('ul', { class: 'gu-notices' }, NOTICES.slice(1).map((notice) => h('li', {}, notice))));
 }

@@ -5,7 +5,7 @@ import { PAGE_TYPES, addFamilyPages, firstWaiting, keepPages, movePage, newlyEar
 import { pageUrl } from '../../ui/page-parts.js';
 import { prepare } from '../../ui/prepare-image.js';
 import { notePrinted, printLibraryPages } from '../../ui/print-pages.js';
-import { cornerFrame } from './gate.js';
+import { redirectOld } from './gate.js';
 import { shortDate } from './progress.js';
 import { SETTING_HELP, updateSetting } from './settings.js';
 
@@ -31,8 +31,11 @@ export const nextPageNote = (pages, cw = ( text) => text) => (firstWaiting(pages
   : cw('None of your pages are waiting, so the next finished day offers pages made from the story. Add pages to give your child one more choice.'));
 
 export function mount(el, ctx, params = {}) {
-  const body = cornerFrame(el, ctx, params, 'pages');
-  if (!body) return () => {};
+  return redirectOld('pages', ctx, params);
+}
+
+export function coloringCard(ctx) {
+  const body = h('div', { class: 'gu-card-body' });
   const cw = childWords(ctx);
   const day = ctx.day;
   const lock = createLock();
@@ -52,7 +55,7 @@ export function mount(el, ctx, params = {}) {
       input.value = '';
       add(files).catch((err) => console.error('The pictures could not be added', err));
     } }));
-  const addButton = (h('button', { type: 'button', class: 'gu-button gu-primary', disabled: true, onClick: () => input.click() }, 'Add pages'));
+  const addButton = (h('button', { type: 'button', class: 'gu-button gu-add-pages', disabled: true, onClick: () => input.click() }, 'Add pages'));
   const addMessage = h('div', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
   const add = (files) => lock.run(async () => {
     if (!pages || files.length === 0) return;
@@ -76,8 +79,9 @@ export function mount(el, ctx, params = {}) {
     draw();
   });
 
-  const printAll = (h('button', { type: 'button', class: 'gu-button gu-primary', disabled: true,
-    onClick: () => { printNew().catch((err) => console.error('The pages could not be printed', err)); } }, 'Print all new pages (0)'));
+  const printAll = (h('button', { type: 'button', class: 'gu-button gu-print-new', disabled: true, hidden: true,
+    onClick: () => { printNew().catch((err) => console.error('The pages could not be printed', err)); } }, 'Print new pages (0)'));
+  const ready = h('p', { class: 'gu-pages-ready' });
   const printMessage = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
   const printNew = () => lock.run(async () => {
     if (!pages) return;
@@ -116,11 +120,10 @@ export function mount(el, ctx, params = {}) {
     }
     draw();
   });
-  const strip = h('div', { class: 'gu-segmented', role: 'group', 'aria-label': SETTING_HELP.printWords.label });
-  const drawStrip = () => strip.replaceChildren(...[[true, 'On'], [false, 'Off']].map(([value, label]) => h('button', {
-    type: 'button', class: 'gu-choice', 'aria-pressed': String(ctx.settings.printWords === value),
-    onClick: () => { setStrip( (value)); },
-  }, label)));
+  const stripBox = (h('input', { type: 'checkbox', id: 'gu-strip', class: 'gu-checkbox',
+    onChange: () => { setStrip(stripBox.checked); } }));
+  const strip = h('label', { class: 'gu-check', for: 'gu-strip', 'data-setting': 'printWords' }, stripBox, ' ', cw(SETTING_HELP.printWords.label));
+  const drawStrip = () => { stripBox.checked = ctx.settings.printWords !== false; };
   const setStrip = async (value) => {
     ctx.settings = updateSetting(ctx.settings, 'printWords', value);
     drawStrip();
@@ -232,8 +235,10 @@ export function mount(el, ctx, params = {}) {
     const queue = waitingQueue(pages);
     note.textContent = nextPageNote(pages, cw);
     const due = newlyEarned(pages).length;
-    printAll.textContent = `Print all new pages (${due})`;
+    printAll.textContent = `Print new pages (${due})`;
     printAll.disabled = due === 0;
+    printAll.hidden = due === 0;
+    ready.textContent = due === 0 ? cw('No new pages yet. Your child earns one for each finished day.') : `${due} new page${due === 1 ? '' : 's'} ready`;
     list.replaceChildren(...(shown.length > 0 ? shown.map((page) => row(page, queue)) : [h('li', { class: 'gu-empty' }, 'No pages yet.')]));
     for (const [id, url] of urls) {
       if (pages.some((p) => p.id === id)) continue;
@@ -254,26 +259,21 @@ export function mount(el, ctx, params = {}) {
 
   body.append(
     saved,
-    h('p', {}, cw('Each day your child finishes the adventure earns one coloring page, however the day went. The game makes it from the story of the day, with things from the words read so far and the words of the day printed along the bottom, and your child can change it. The first of your pages waiting below is one more choice; the others wait their turn.')),
-    h('section', { class: 'gu-setting', 'data-section': 'add' },
-      h('h2', { class: 'gu-setting-label' }, 'Add pages'),
-      h('p', { class: 'gu-help' }, 'Add your own pictures to color: PNG, JPEG or WebP. You can pick several at once; they go at the end of the queue.'),
+    h('div', { class: 'gu-print-block', 'data-section': 'print' },
+      h('div', { class: 'gu-row gu-wrap gu-print-row' }, ready, printAll),
+      printMessage),
+    h('p', { class: 'gu-field', 'data-section': 'strip' }, strip),
+    h('details', { class: 'gu-fold', 'data-section': 'add' },
+      h('summary', {}, 'Add your own pictures'),
+      h('p', { class: 'gu-help' }, 'PNG, JPEG or WebP. Pick several at once; they wait their turn.'),
       addButton, input, addMessage),
-    h('section', { class: 'gu-setting', 'data-section': 'print' },
-      h('h2', { class: 'gu-setting-label' }, 'Print new pages'),
-      h('p', { class: 'gu-help' }, cw('Prints every page your child has earned and not printed yet, blank, in one go, one page to a sheet. To print a page as your child colored it, use Hold to print in the color-in room.')),
-      printAll, printMessage),
-    h('section', { class: 'gu-setting', 'data-section': 'strip' },
-      h('h2', { class: 'gu-setting-label' }, cw(SETTING_HELP.printWords.label)),
-      h('p', { class: 'gu-help' }, cw(SETTING_HELP.printWords.help)),
-      strip),
-    h('section', { class: 'gu-setting', 'data-section': 'pages' },
-      h('h2', { class: 'gu-setting-label' }, cw("Your child's pages")),
+    h('details', { class: 'gu-fold', 'data-section': 'pages' },
+      h('summary', {}, cw("All of your child's pages")),
       note,
       list));
-  return () => {
+  return { node: body, cleanup: () => {
     live = false;
     for (const url of urls.values()) URL.revokeObjectURL(url);
     urls.clear();
-  };
+  } };
 }

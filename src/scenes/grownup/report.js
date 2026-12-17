@@ -4,13 +4,20 @@ import { h } from '../../core/dom.js';
 import { FLAVOUR } from '../../core/flavour.js';
 import { createLock } from '../../core/lock.js';
 import { heroOf } from '../../profile/hero.js';
-import { studentText } from '../../ui/child-words.js';
+import { childWords, studentText } from '../../ui/child-words.js';
 import { pdfCanShowName, reportPdf, reportPdfName } from '../../engine/report-pdf.js';
 import { esc, printHtml } from '../../ui/print-pages.js';
 import { firstName, KEEP_TOGETHER_ROWS, printReport, reportCsv, reportDates, reportSections, summaryText, tutorReport } from '../../engine/tutor-report.js';
 import { closeAdultGate, usesSumGate } from '../../ui/adult-gate.js';
+import { plainLessonName } from '../../curriculum/lessons.js';
+import { UNITS } from '../../curriculum/units.js';
+import { letterFamilies } from '../../engine/letters.js';
 import { askGrownUp, cornerFrame } from './gate.js';
+import { letterSheetButton } from './letters.js';
+import { coloringCard } from './pages.js';
 import { passLabel } from './passes.js';
+import { answersInto } from './quest-results.js';
+import { answerSets } from './skills.js';
 
 
 export const REPORT_TITLE = 'Reading practice report';
@@ -128,6 +135,61 @@ export async function savePdf(ctx, el, urls, name, bytes) {
   return 'saved';
 }
 
+const LEVEL_WORDS = Object.freeze({ 1: 'first', 2: 'second', 3: 'third', 4: 'top' });
+
+export function onScreen(text, cw = (t) => t) {
+  const plain = String(text)
+    .replace(/\bSpelling tier (\d)( of 4)?/g, (_, n) => `Spelling, ${LEVEL_WORDS[ (Number(n))] ?? n} level`)
+    .replace(/\bLesson (\d+) \([^)]*\)/g, (_, n) => `Lesson ${n}: ${plainLessonName(Number(n))}`)
+    .replace(/the starting check \(the Entrance Quest or the Assessment\)/g, 'the Assessment')
+    .replace(/\bat testing\b/g, 'at the Assessment').replace(/\bAt testing\b/g, 'At the Assessment')
+    .replace(/^Known by unit: (.*)\.$/, (_, list) => `Known, by lessons: ${unitsInLessons(list)}.`)
+    .replace(/\bthe student's\b/g, "your child's").replace(/\bThe student's\b/g, "Your child's")
+    .replace(/\bthe student\b/g, 'your child').replace(/\bThe student\b/g, 'Your child');
+  return cw(plain);
+}
+
+function unitsInLessons(list) {
+  return UNITS.reduce((text, u) => text.replaceAll(`${u.name} `, `Lessons ${u.from} to ${u.to}: `), list);
+}
+
+export function letterPreviewLines(ctx, lines) {
+  const families = letterFamilies(ctx.content ?? {}, ctx.profile ?? {}, ctx.states ?? new Map());
+  const like = (list) => list.flatMap((f) => f.ids).slice(0, 3).join(', ');
+  const secure = families.filter((f) => f.secure === f.ids.length);
+  const working = families.filter((f) => f.secure < f.ids.length && f.secure + f.practicing > 0);
+  return [
+    ...lines.filter((line) => /^The student is learning/.test(line)),
+    secure.length > 0 ? `Letters written well: like ${like(secure)}.` : 'Letters written well: none yet.',
+    ...(working.length > 0 ? [`Still practicing: letters like ${like(working)}.`] : []),
+    ...lines.filter((line) => /^Pencil start/.test(line)),
+  ];
+}
+
+const allZero = (row) => row.length > 1 && row.slice(1).every((c) => /^0\/\d+$/.test(String(c)));
+
+export function answersSection(ctx, params, cw) {
+  const sets = answerSets(ctx.profile);
+  const shown = h('div', { class: 'gu-answers-shown' });
+  const show = (set) => {
+    shown.replaceChildren(h('h3', { class: 'gu-subtitle' }, `${set.label}, ${shortDate(set.day)}`));
+    answersInto(shown, ctx, set.params);
+  };
+  const wanted = params.open === 'answers'
+    ? sets.find((s) => (params.check !== undefined && s.params.check === String(params.check)) || (params.assessment !== undefined && s.params.assessment === String(params.assessment))) ?? sets.at(-1)
+    : undefined;
+  const section = h('details', { class: 'gu-fold', 'data-report': 'answers', 'data-open': 'answers', ...(params.open === 'answers' ? { open: true } : {}) },
+    h('summary', {}, 'Every Assessment answer'),
+    sets.length === 0 ? h('p', { class: 'gu-empty' }, cw('No Assessment or check yet. The answers show here after the first one.'))
+      : h('ul', { class: 'gu-list gu-answer-sets' }, sets.map((s) => h('li', {},
+        h('button', { type: 'button', class: 'gu-link', 'data-answers': s.key, onClick: () => show(s) }, `${s.label}, ${shortDate(s.day)}`)))),
+    shown);
+  if (wanted) show(wanted);
+  return section;
+}
+
+const shortDate = (day) => new Date(day * 86400000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
 export function mount(el, ctx, params = {}) {
   const body = cornerFrame(el, ctx, params, 'report');
   if (!body) return () => {};
@@ -138,30 +200,40 @@ export function mount(el, ctx, params = {}) {
   const nameInput = (h('input', { class: 'gu-input', id: 'gu-report-name', maxlength: '24', autocomplete: 'off',
     onInput: () => { summary.value = summaryText(report, { name: nameInput.value }); } }));
   const typedName = () => firstName(nameInput.value);
-  const summary = (h('textarea', { class: 'gu-report-summary', readonly: true, rows: '9', 'aria-label': 'Short summary' }));
+  const summary = (h('textarea', { class: 'gu-report-summary', readonly: true, rows: '4', 'aria-label': 'Quick note for the tutor' }));
   summary.value = summaryText(report);
   const nav = (globalThis.navigator);
-  const copy = () => lock.run(async () => {
+  const noteMessage = h('p', { class: 'gu-message gu-note-message', role: 'status', 'aria-live': 'polite' });
+  const copyNote = async () => {
     const text = summaryText(report, { name: nameInput.value });
     try {
       if (typeof nav?.clipboard?.writeText !== 'function') throw new Error('no clipboard');
       await nav.clipboard.writeText(text);
-      message.textContent = 'Summary copied. Paste it into an email or a message.';
+      noteMessage.textContent = '';
+      return true;
     } catch {
       summary.focus();
       summary.select?.();
-      message.textContent = 'The summary is selected: copy it from the box with your device\'s Copy.';
+      noteMessage.textContent = "The note is selected: copy it with your device's Copy.";
+      return false;
     }
-  });
+  };
+  const copy = () => lock.run(copyNote);
+  let shareWorks = true;
   const share = () => lock.run(async () => {
-    if (usesSumGate(ctx.flavour ?? FLAVOUR) && !(await askGrownUp(ctx))) { message.textContent = 'Nothing was shared.'; return; }
+    if (usesSumGate(ctx.flavour ?? FLAVOUR) && !(await askGrownUp(ctx))) { noteMessage.textContent = 'Nothing was shared.'; return false; }
     try {
       await nav.share({ title: 'Reading practice summary', text: summaryText(report, { name: nameInput.value }) });
-      message.textContent = '';
+      noteMessage.textContent = '';
+      return false;
     } catch (err) {
-      if ( (err)?.name === 'AbortError') return;
+      if ( (err)?.name === 'AbortError') return false;
       console.warn('The summary could not be shared', err);
-      message.textContent = "The summary couldn't be shared here. Use Copy summary instead.";
+      shareWorks = false;
+      const copied = await copyNote();
+      if (copied) noteMessage.textContent = "Couldn't share here, so the note was copied. Paste it into a message.";
+      else shareButton.textContent = 'Copy';
+      return copied;
     }
   });
   const print = () => lock.run(async () => {
@@ -190,7 +262,7 @@ export function mount(el, ctx, params = {}) {
     message.textContent = how === 'saved' ? `PDF made: ${file}. Your browser puts it in your Downloads.`
       : how === 'shared' ? `The PDF (${file}) went to the place you picked.`
         : how === 'cancelled' ? 'Nothing was shared.'
-          : "The PDF couldn't be shared here. Try again, or copy the short summary instead.";
+          : "The PDF couldn't be shared here. Try again, or share the quick note below instead.";
     if ((how === 'saved' || how === 'shared') && nameInput.value.trim() && !pdfCanShowName(nameInput.value)) {
       message.textContent += " The PDF's letters can't show that name, so its Name line is left blank to write in.";
     }
@@ -205,33 +277,44 @@ export function mount(el, ctx, params = {}) {
     link.remove();
     message.textContent = `CSV file made: ${name}. Your browser puts it in your Downloads.`;
   };
+  const canShare = typeof nav?.share === 'function';
+  const shareButton = h('button', { type: 'button', class: 'gu-button gu-share-summary', onClick: () => {
+    (canShare && shareWorks ? share() : copy()).then((copied) => { if (copied) shareButton.textContent = 'Copied'; }).catch((err) => console.error(err));
+  } }, canShare ? 'Share' : 'Copy');
+
+  const cw = childWords(ctx);
+  const pages = coloringCard(ctx);
+  const answers = answersSection(ctx, params, cw);
+  const card = (id, title, ...children) => h('section', { class: 'gu-card-section', 'data-report': id }, h('h2', { class: 'gu-subtitle' }, title), ...children);
   body.append(
-    h('p', { class: 'gu-hint' }, app
-      ? "A one- or two-page report for your child's tutor, made on this device only. Share PDF opens your Share sheet, so you can send it by Mail or Messages or keep it in Files. It has no name on it unless you type a first name below."
-      : "A one- or two-page report for your child's tutor, made on this device only. Save PDF puts it in your Downloads to send by email. Print gives the longer report. Neither has a name on it unless you type a first name below; the printout has blank lines for a name and birth date."),
-    h('p', { class: 'gu-hint' }, reportDates(report)),
-    h('div', { class: 'gu-field' },
-      h('label', { class: 'gu-label', for: 'gu-report-name' }, 'First name (optional, for this report only; never saved or put in a file name)'),
-      nameInput),
-    h('div', { class: 'gu-row gu-wrap' },
-      h('button', { type: 'button', class: 'gu-button gu-primary gu-report-pdf', onClick: () => { makePdf().catch((err) => console.error(err)); } }, app ? 'Share PDF' : 'Save PDF'),
-      h('button', { type: 'button', class: 'gu-button', onClick: () => { print().catch((err) => console.error(err)); } }, 'Print'),
-      h('button', { type: 'button', class: 'gu-button', onClick: csv }, 'Save as CSV')),
-    message,
-    h('section', { class: 'gu-report-section', 'data-report': 'summary' },
-      h('h2', { class: 'gu-subtitle' }, 'Short summary'),
-      h('p', { class: 'gu-hint' }, "A few lines to paste into an email or a text to your child's tutor."),
-      summary,
+    card('tutor', 'Tutor report',
+      h('div', { class: 'gu-field' },
+        h('label', { class: 'gu-label', for: 'gu-report-name' }, 'First name on the report (optional)'),
+        nameInput,
+        h('p', { class: 'gu-hint' }, 'Not saved anywhere.')),
       h('div', { class: 'gu-row gu-wrap' },
-        h('button', { type: 'button', class: 'gu-button gu-copy-summary', onClick: () => { copy().catch((err) => console.error(err)); } }, 'Copy summary'),
-        typeof nav?.share === 'function'
-          ? h('button', { type: 'button', class: 'gu-button gu-share-summary', onClick: () => { share().catch((err) => console.error(err)); } }, 'Share summary')
-          : null)),
-    ...reportSections(report).map((s) => h('section', { class: 'gu-report-section' },
-      h('h2', { class: 'gu-subtitle' }, s.title),
-      s.table ? h('table', { class: 'gu-table' },
-        h('thead', {}, h('tr', {}, s.table.head.map((c) => h('th', {}, c)))),
-        h('tbody', {}, s.table.rows.map((row) => h('tr', {}, row.map((c, i) => (i === 0 ? h('th', {}, c) : h('td', {}, c))))))) : null,
-      (s.lines ?? []).map((line) => h('p', {}, line)))));
-  return () => { for (const url of urls) URL.revokeObjectURL(url); closeAdultGate(); };
+        h('button', { type: 'button', class: 'gu-button gu-primary gu-report-pdf', onClick: () => { makePdf().catch((err) => console.error(err)); } }, app ? 'Share the report (PDF)' : 'Save the report (PDF)'),
+        h('button', { type: 'button', class: 'gu-link gu-report-print', onClick: () => { print().catch((err) => console.error(err)); } }, 'Print'),
+        h('button', { type: 'button', class: 'gu-link gu-report-csv', onClick: csv }, 'Spreadsheet (CSV)')),
+      message,
+      h('details', { class: 'gu-fold', 'data-report': 'preview' },
+        h('summary', {}, 'Preview the report'),
+        h('p', { class: 'gu-hint' }, reportDates(report)),
+        ...reportSections(report).map((s) => h('section', { class: 'gu-report-section' },
+          h('h3', { class: 'gu-subtitle' }, onScreen(s.title)),
+          s.table ? h('table', { class: 'gu-table' },
+            h('thead', {}, h('tr', {}, s.table.head.map((c) => h('th', {}, onScreen(c))))),
+            h('tbody', {}, s.table.rows.filter((row) => !allZero(row)).map((row) => h('tr', {}, row.map((c, i) => (i === 0 ? h('th', {}, onScreen(c)) : h('td', {}, onScreen(c)))))))) : null,
+          (s.title === 'Letter writing' ? letterPreviewLines(ctx, s.lines ?? []) : s.lines ?? []).map((line) => h('p', {}, onScreen(line)))))),
+      answers),
+    card('summary', 'Quick note for the tutor',
+      summary,
+      h('div', { class: 'gu-row gu-wrap' }, shareButton),
+      noteMessage),
+    card('pages', 'Coloring pages', pages.node),
+    card('letters', 'Letters practice sheet',
+      h('p', { class: 'gu-help' }, cw('A sheet of the letters your child is practicing this week, to write on paper.')),
+      letterSheetButton(ctx)));
+  if (params.open === 'answers') answers.scrollIntoView?.({ block: 'start' });
+  return () => { pages.cleanup(); for (const url of urls) URL.revokeObjectURL(url); closeAdultGate(); };
 }

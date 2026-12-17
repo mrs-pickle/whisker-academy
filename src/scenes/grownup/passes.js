@@ -1,8 +1,6 @@
 import { shownWord } from '../../activities/charm.js';
-import { h } from '../../core/dom.js';
-import { heroLine, heroOf } from '../../profile/hero.js';
-import { childWords } from '../../ui/child-words.js';
-import { cornerFrame } from './gate.js';
+import { heroLine } from '../../profile/hero.js';
+import { redirectOld } from './gate.js';
 import { shortDate } from './progress.js';
 
 
@@ -44,13 +42,13 @@ export function passLabel({ id, mode }, content, hero = 'princess') {
 const howWords = (how) => (how === null ? '' : `: ${HOW_WORDS[how]}`);
 
 export function passStatus({ back, how, closed, untilRight }) {
-  if (closed !== null) return `Done ${shortDate(closed)}${howWords(how)}`;
-  if (untilRight === true) return `Carried forward (${how === 'passed' ? 'passed' : 'missed'}): comes back until right`;
-  if (back !== null && how !== null) return `Came back ${shortDate(back)}${howWords(how)}. Comes again in a later lesson.`;
+  if (closed !== null) return how === 'right' ? `Got it right ${shortDate(closed)}` : `Done ${shortDate(closed)}${howWords(how)}`;
+  if (untilRight === true) return 'Comes back until right';
+  if (back !== null && how !== null) return `Tried again ${shortDate(back)}${howWords(how)}`;
   return 'Waiting to come back';
 }
 
-function inOrder(passes) {
+export function inOrder(passes) {
   const latest = [...passes].reverse();
   return [
     ...latest.filter((r) => r.closed === null).sort((a, b) => b.day - a.day),
@@ -59,15 +57,5 @@ function inOrder(passes) {
 }
 
 export function mount(el, ctx, params = {}) {
-  const body = cornerFrame(el, ctx, params, 'passes');
-  if (!body) return () => {};
-  const cw = childWords(ctx);
-  const passes = inOrder(ctx.profile.passes ?? []);
-  body.append(
-    h('p', { class: 'gu-hint' }, cw('What your child passed, and where each one stands. A pass is not scored.')),
-    passes.length === 0 ? h('p', { class: 'gu-empty' }, 'No passes yet.') : h('table', { class: 'gu-table' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'What'), h('th', {}, 'Passed on'), h('th', {}, 'Lessons'), h('th', {}, 'Where it stands'))),
-      h('tbody', {}, passes.map((record) => h('tr', {},
-        h('td', {}, passLabel(record, ctx.content, heroOf(ctx.profile))), h('td', {}, shortDate(record.day)), h('td', {}, record.times), h('td', {}, cw(passStatus(record))))))));
-  return () => {};
+  return redirectOld('passes', ctx, params);
 }

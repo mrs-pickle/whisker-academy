@@ -95,7 +95,7 @@ export function lessonLines(t) {
 export function nextLines(t) {
   const { next } = t;
   const lines = [];
-  if (!next.autoMoveUp) lines.push(`Move up automatically is off: the lesson stays at Lesson ${t.lesson} until you change it in Settings > Level.`);
+  if (!next.autoMoveUp) lines.push(`Move up on its own is off: the lesson stays at Lesson ${t.lesson} until you change it on the Lesson tab.`);
   else if (next.cap !== null) lines.push(`Lesson ${next.cap} is the last lesson the game has words for, and your child is there. The game will not move further.`);
   else if (next.next !== null) lines.push(`A good session (${pct(t.accuracy.line)} or better, with at least 10 scored answers) moves your child up to Lesson ${next.next}.`);
   return lines;

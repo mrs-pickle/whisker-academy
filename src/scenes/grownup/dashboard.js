@@ -1,14 +1,15 @@
 import { h } from '../../core/dom.js';
 import { dayNumber } from '../../core/dates.js';
 import { createLock } from '../../core/lock.js';
-import { shownHeart } from '../../engine/heart-words.js';
 import { accuracyBySession, masteredByUnit, minutesByWeek, newWordsRead, pointerOverTime, rereadSpeeds } from '../../engine/dashboard.js';
-import { lessonLines, nextLines, todaySummary } from '../../engine/today.js';
+import { heroOf } from '../../profile/hero.js';
 import { childWords } from '../../ui/child-words.js';
-import { readSaved } from '../../profile/saved.js';
 import { barGraph, lineGraph } from '../../ui/graphs.js';
 import { cornerFrame } from './gate.js';
-import { moveLines } from './progress.js';
+import { inOrder, passLabel, passStatus } from './passes.js';
+import { practiceTable } from './progress.js';
+import { backupAgeLine, BACKUP_NUDGE_DAYS, LIST_MAX, readLastBackup, STATUS_WORDS, summary, weekLine } from './summary.js';
+import { TIPS } from './tips.js';
 
 const MS_PER_DAY = 86400000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -104,116 +105,110 @@ export function mount(el, ctx, params = {}) {
   const cw = childWords(ctx);
   const lock = createLock();
   const go = (name, p) => { lock.run(() => ctx.router.go(name, p)).catch((err) => console.warn(`The corner could not open "${name}"`, err)); };
-  const students = typeof ctx.store?.students === 'function' ? ctx.store.students() : [];
-
-  const switcher = h('div', { class: 'gu-row gu-switch', role: 'group', 'aria-label': 'Whose dashboard' });
-  if (students.length > 1 && typeof ctx.useStudent === 'function') {
-    Promise.all(students.map(async ( { id }) => {
-      const name = (await readSaved(ctx.store.base, id)).profile.princessName.trim() || 'Student';
-      const current = id === ctx.store.student;
-      return h('button', { type: 'button', class: ['gu-button', current && 'gu-primary'], 'aria-pressed': current ? 'true' : 'false', 'data-student': id,
-        onClick: () => {
-          if (current) return;
-          lock.run(async () => { await ctx.useStudent(id); await ctx.router.go('grownup/dashboard', { unlocked: true }); })
-            .catch((err) => console.warn('The other student could not be opened', err));
-        } }, name);
-    })).then((buttons) => { switcher.replaceChildren(h('span', { class: 'gu-switch-label' }, 'Showing:'), ...buttons); })
-      .catch((err) => console.error('The students could not be read', err));
-  }
-
   const day = Number.isFinite(ctx.day) ? ctx.day : dayNumber(new Date());
-  const t = todaySummary({ profile: ctx.profile, settings: ctx.settings, content: ctx.content, day });
+  const s = summary({ profile: ctx.profile, settings: ctx.settings, states: ctx.states, content: ctx.content, day });
 
-  const allMoves = moveLines(ctx.profile);
-  const takeAssessment = () => go('assessment');
-  const pendingLesson = ctx.profile?.levelPending === true ? h('section', { class: 'gu-setting gu-today-lesson gu-today-pending', 'data-today': 'lesson' },
-    h('p', { class: 'gu-today-big' }, cw("Your child's lesson is not set yet")),
-    h('p', { class: 'gu-today-line' }, cw('Your child can play once you choose the lesson taught so far, or after the Assessment (5 to 10 minutes, with you alongside), which finds it for you.')),
-    h('div', { class: 'gu-row gu-wrap' },
-      h('button', { type: 'button', class: 'gu-button gu-primary gu-take-assessment', onClick: takeAssessment }, 'Do the Assessment (recommended)'),
-      h('button', { type: 'button', class: 'gu-button gu-choose-lesson', onClick: () => go('grownup/level', { unlocked: true }) }, cw("Choose your child's lesson")))) : null;
-  const neverAssessed = !pendingLesson && !(Array.isArray(ctx.profile?.placements) && ctx.profile.placements.length > 0);
-  const suggestion = neverAssessed ? h('section', { class: 'gu-setting gu-today-assess', 'data-today': 'assessment' },
-    h('p', { class: 'gu-today-line' }, cw("Your child hasn't taken the Assessment yet. It takes 5 to 10 minutes with you sitting alongside, and suggests the lesson that fits now; you keep the lesson or change it.")),
-    h('button', { type: 'button', class: 'gu-button gu-take-assessment', onClick: takeAssessment }, 'Take the Assessment')) : null;
-  const lesson = pendingLesson ?? h('section', { class: 'gu-setting gu-today-lesson', 'data-today': 'lesson' },
-    h('p', { class: 'gu-today-big' }, `Lesson ${t.lesson} of ${t.of}`),
-    t.concept ? h('p', { class: 'gu-today-concept' }, t.concept) : null,
-    h('div', { class: 'gu-today-bar', role: 'progressbar', 'aria-label': `Lesson ${t.lesson} of ${t.of}`,
-      'aria-valuemin': '1', 'aria-valuemax': String(t.of), 'aria-valuenow': String(t.lesson) },
-    h('span', { class: 'gu-today-fill', style: { width: `${Math.round(t.share * 100)}%` } })),
-    lessonLines(t).map((line) => h('p', { class: 'gu-today-line' }, cw(line))),
-    allMoves.length < 2 ? null : h('details', { class: 'gu-today-moves' },
-      h('summary', {}, 'Every move'),
-      h('ul', { class: 'gu-list gu-moves' }, allMoves.map((line) => h('li', {}, line)))),
-    h('button', { type: 'button', class: 'gu-button gu-change-lesson', onClick: () => go('grownup/level', { unlocked: true }) }, 'Change lesson'));
+  const nudge = h('div', { class: 'gu-nudge', hidden: true, 'data-today': 'backup' });
+  readLastBackup(ctx).then((last) => {
+    const age = last !== null ? day - last : s.backupAgeDays;
+    if (age === null || age < BACKUP_NUDGE_DAYS || !s.anySessions) return;
+    nudge.replaceChildren(h('span', {}, backupAgeLine(age)),
+      h('button', { type: 'button', class: 'gu-button gu-small', onClick: () => go('grownup/backup', { unlocked: true }) }, 'Back up now'));
+    nudge.hidden = false;
+  }).catch(() => {});
 
-  const tile = (id, title, ...lines) => h('section', { class: 'gu-tile', 'data-tile': id }, h('h2', { class: 'gu-tile-title' }, title), ...lines);
-  const minutes = ( n) => `${n} minute${n === 1 ? '' : 's'}`;
-  const sessions = ( n) => `${n} session${n === 1 ? '' : 's'}`;
-  const tiles = h('div', { class: 'gu-tiles' },
-    tile('week', 'This week',
-      h('p', {}, sessions(t.week.sessions)),
-      h('p', {}, minutes(t.week.minutes)),
-      t.week.passOnly > 0 ? h('p', { class: 'gu-hint' }, cw(`${t.week.passOnly} with nothing to score (only passes or self-checks): still a day your child practiced.`)) : null,
-      h('p', { class: 'gu-hint' }, 'Since Sunday.')),
-    tile('accuracy', 'Accuracy',
-      h('p', {}, `Last session: ${t.accuracy.last === null ? 'nothing to score' : pct(t.accuracy.last)}`),
-      h('p', {}, `This week: ${t.accuracy.week === null ? 'nothing to score' : `${pct(t.accuracy.week)} on average`}`),
-      h('p', { class: 'gu-hint' }, `Move-up line: ${pct(t.accuracy.line)}.`)),
-    tile('waiting', 'Waiting',
-      t.waiting.passes + t.waiting.carried === 0 ? h('p', {}, 'Nothing waiting.') : [
-        h('p', {}, `${t.waiting.passes} pass${t.waiting.passes === 1 ? '' : 'es'} to retry`),
-        h('p', {}, `${t.waiting.carried} item${t.waiting.carried === 1 ? '' : 's'} carried forward, back until right`),
-      ],
-      h('button', { type: 'button', class: 'gu-button gu-small gu-see-passes', onClick: () => go('grownup/passes', { unlocked: true }) }, 'See the list')));
+  const neverAssessed = !(Array.isArray(ctx.profile?.placements) && ctx.profile.placements.length > 0);
+  const lessonCard = s.pending
+    ? h('section', { class: 'gu-card-section gu-today-lesson gu-today-pending', 'data-today': 'lesson' },
+      h('p', { class: 'gu-today-big' }, cw("Your child's lesson isn't set yet.")),
+      h('div', { class: 'gu-row gu-wrap' },
+        h('button', { type: 'button', class: 'gu-button gu-primary gu-take-assessment', onClick: () => go('assessment') }, 'Do the Assessment'),
+        h('button', { type: 'button', class: 'gu-link gu-choose-lesson', onClick: () => go('grownup/level', { unlocked: true }) }, 'Choose a lesson')))
+    : h('section', { class: 'gu-card-section gu-today-lesson', 'data-today': 'lesson' },
+      h('p', { class: 'gu-today-big' }, `Lesson ${s.lesson} of ${s.of}`),
+      h('div', { class: 'gu-lesson-bar', role: 'img', 'aria-label': `Lesson ${s.lesson} of ${s.of}` },
+        h('div', { class: 'gu-lesson-bar-fill', style: `width: ${Math.round((100 * s.lesson) / s.of)}%` })),
+      h('p', { class: 'gu-today-concept' }, s.plainName),
+      s.next ? h('p', { class: 'gu-today-line gu-today-status' }, cw(s.next)) : null,
+      neverAssessed ? h('p', { class: 'gu-today-line gu-today-assess', 'data-today': 'assessment' }, cw("Your child hasn't taken the Assessment yet. "),
+        h('button', { type: 'button', class: 'gu-link gu-take-assessment', onClick: () => go('grownup/level', { unlocked: true }) }, 'Do the Assessment ›')) : null,
+      s.checkReady ? h('p', { class: 'gu-today-line' }, h('button', { type: 'button', class: 'gu-link gu-check-link', onClick: () => go('grownup/level', { unlocked: true }) }, 'Start the monthly check ›')) : null,
+      h('button', { type: 'button', class: 'gu-link gu-change-lesson', onClick: () => go('grownup/level', { unlocked: true }) }, 'Change lesson ›'));
 
-  const checkMessage = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
-  const next = h('section', { class: 'gu-setting gu-today-next', 'data-today': 'next' },
-    h('h2', { class: 'gu-setting-label' }, 'Next step'),
-    h('ul', { class: 'gu-list gu-next' },
-      nextLines(t).map((line) => h('li', {}, cw(line))),
-      t.next.checkReady ? h('li', { class: 'gu-check-ready' },
-        h('p', { class: 'gu-note' }, 'Monthly check is ready'),
-        h('p', { class: 'gu-hint' }, cw('Your child hears it as "Read to Kitty": about 10 minutes, with you alongside to mark each word. Nothing is lost by waiting.')),
-        h('button', { type: 'button', class: 'gu-button gu-primary gu-check-start', onClick: () => {
-          if (!ctx.settings?.copilot) {
-            checkMessage.textContent = cw('Turn on "A grown-up helper plays along" in More settings first: you mark each word as your child reads.');
-            return;
-          }
-          go('check');
-        } }, 'Start'),
-        checkMessage) : null,
-      t.next.learning.length === 0 ? null : h('li', { class: 'gu-next-heart' },
-        `${cw('Heart words being taught:')} ${t.next.learning.map(shownHeart).join(', ')}. `,
-        h('button', { type: 'button', class: 'gu-button gu-small', onClick: () => go('grownup/instant', { unlocked: true }) }, 'See them'))));
+  const week = h('p', { class: 'gu-week-line', 'data-today': 'week' }, h('strong', {}, 'This week: '), s.anySessions ? weekLine(s.week) : cw(EMPTY_LINE));
 
-  const graphs = dashboardGraphs({ profile: ctx.profile, states: ctx.states, content: ctx.content, day, cw });
-  const graphBox = (g) => h('section', { class: 'gu-setting gu-graph', 'data-graph': g.id },
-    h('h2', { class: 'gu-setting-label' }, g.title),
-    h('p', { class: 'gu-help' }, g.note),
-    g.svg ? [
-      g.legend ? h('p', { class: 'gu-legend' }, g.legend.map(([cls, words]) => h('span', { class: 'gu-legend-item' }, h('span', { class: `gu-legend-swatch ${cls}`, 'aria-hidden': 'true' }), words))) : null,
-      svgNode(g.svg),
-    ] : h('p', { class: 'gu-empty' }, 'Nothing to show yet.'));
-  const small = graphs.filter((g) => SMALL_GRAPHS.includes(g.id));
-  const more = graphs.filter((g) => !SMALL_GRAPHS.includes(g.id));
+  const help = s.needsHelp.length === 0 ? null : h('p', { class: 'gu-needs-help', 'data-today': 'help' },
+    h('strong', {}, 'Needs a little help: '), h('span', { lang: 'en' }, s.needsHelp.join(' · ')));
 
-  body.append(
-    switcher,
-    lesson,
-    ...(suggestion ? [suggestion] : []),
-    ...(pendingLesson ? [] : t.anySessions ? [
-      tiles,
-      next,
-      h('div', { class: 'gu-today-graphs' }, small.map(graphBox)),
-      more.length === 0 ? null : h('details', { class: 'gu-more-graphs' }, h('summary', {}, 'More graphs'), more.map(graphBox)),
-    ] : [
-      h('p', { class: 'gu-empty gu-today-empty' }, cw(EMPTY_LINE)),
-      t.next.checkReady || t.next.learning.length > 0 ? next : null,
-    ]).filter((node) => node !== null),
-    h('p', { class: 'gu-hint' }, cw("Only grown-ups see this page; nothing on it reaches your child's screen or pages.")));
+  const detailOf = { sounds: ['grownup/deck', {}], heart: ['grownup/instant', {}], letters: ['grownup/letters', {}] };
+  const skills = h('ul', { class: 'gu-skill-rows', 'data-today': 'skills' }, s.skills.map((k) => {
+    const [route, extra] = (detailOf)[k.id] ?? ['grownup/skill', { skill: k.id }];
+    return h('li', {}, h('button', { type: 'button', class: 'gu-skill-row', 'data-skill': k.id, onClick: () => go(route, { unlocked: true, ...extra }) },
+      h('span', { class: 'gu-skill-name' }, k.name),
+      h('span', { class: 'gu-skill-status', 'data-status': k.status ?? '' }, k.status ? STATUS_WORDS[k.status] : ''),
+      h('span', { class: 'gu-skill-count' }, k.count),
+      h('span', { class: 'gu-skill-go', 'aria-hidden': 'true' }, '›')));
+  }));
+
+  const tip = TIPS[Math.floor(day / 7) % TIPS.length];
+  const tipLine = h('p', { class: 'gu-today-tip', 'data-today': 'tip' }, h('strong', {}, 'Try this at home: '), cw(firstSentence(tip)));
+
+  const passes = inOrder(Array.isArray(ctx.profile?.passes) ? ctx.profile.passes : []);
+  const open = passes.filter((r) => r.closed === null);
+  const hero = heroOf(ctx.profile);
+  const passFold = h('details', { class: 'gu-fold gu-passes', 'data-today': 'passes', ...(params.open === 'passes' ? { open: true } : {}) },
+    h('summary', {}, `Words to try again (${open.length})`),
+    passes.length === 0 ? h('p', { class: 'gu-empty' }, 'Nothing to try again.') : passTable(passes, ctx.content, hero));
+
+  const graphs = dashboardGraphs({ profile: ctx.profile, states: ctx.states ?? new Map(), content: ctx.content, day, cw });
+  const graphFigure = (g) => h('figure', { class: 'gu-graph', 'data-graph': g.id },
+    h('h3', { class: 'gu-subtitle' }, g.title),
+    g.svg ? svgNode(g.svg) : h('p', { class: 'gu-empty' }, 'Nothing to show yet.'),
+    g.svg && g.legend ? h('p', { class: 'gu-legend' }, g.legend.map(([cls, words]) => h('span', { class: 'gu-legend-item' }, h('span', { class: `gu-legend-swatch ${cls}`, 'aria-hidden': 'true' }), words))) : null,
+    h('figcaption', { class: 'gu-hint' }, cw(GRAPH_CAPTIONS[g.id] ?? '')));
+  const main = graphs.filter((g) => TODAY_GRAPHS.includes(g.id));
+  const more = graphs.filter((g) => !TODAY_GRAPHS.includes(g.id));
+  const graphFold = h('details', { class: 'gu-fold gu-graphs', 'data-today': 'graphs' },
+    h('summary', {}, 'Graphs'),
+    ...main.map(graphFigure),
+    h('details', { class: 'gu-fold gu-more-graphs' }, h('summary', {}, 'More graphs'),
+      ...more.map(graphFigure),
+      ...practiceTable(ctx)));
+
+  body.append(...[nudge, lessonCard, week, help,
+    h('h2', { class: 'gu-subtitle' }, 'Skills'), skills,
+    tipLine, passFold, graphFold].filter((node) => node !== null));
+  if (params.open === 'passes') passFold.scrollIntoView?.({ block: 'start' });
   return () => {};
+}
+
+export const TODAY_GRAPHS = Object.freeze(['minutes', 'accuracy']);
+
+export const GRAPH_CAPTIONS = Object.freeze({
+  minutes: 'Active minutes each week. The lighter part is part-played days.',
+  accuracy: 'Share right each session. A light band is a practice day.',
+  mastered: 'Words mastered in each unit, dark, of all its words.',
+  'new-words': 'Real words read right in each check, practiced and new.',
+  rereads: 'Words a minute rereading a story page read before.',
+  pointer: "Your child's lesson, from each saved change.",
+});
+
+const firstSentence = (text) => {
+  const m = /^(.+?[.!?])(\s|$)/.exec(text);
+  return m ? m[1] : text;
+};
+
+function passTable(passes, content, hero) {
+  const rows = passes.map((r) => h('tr', { 'data-pass': r.id },
+    h('td', { lang: 'en' }, passLabel(r, content, hero)),
+    h('td', {}, passStatus(r))));
+  const shown = rows.slice(0, LIST_MAX);
+  const tbody = h('tbody', {}, shown);
+  const table = h('table', { class: 'gu-table gu-pass-table' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Word or sound'), h('th', {}, 'When'))), tbody);
+  if (rows.length <= LIST_MAX) return table;
+  const all = h('button', { type: 'button', class: 'gu-link gu-show-all', onClick: () => { tbody.replaceChildren(...rows); all.remove(); } }, `Show all (${rows.length})`);
+  return h('div', {}, table, all);
 }
 
 function svgNode(markup) {

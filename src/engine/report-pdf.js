@@ -1,4 +1,5 @@
-import { createPdf, fitsWinAnsi, PAGE_HEIGHT, PAGE_WIDTH, textWidth, wrapText } from '../core/pdf.js';
+import { bytesFromBase64, createPdf, fitsWinAnsi, PAGE_HEIGHT, PAGE_WIDTH, textWidth, wrapText } from '../core/pdf.js';
+import { REPORT_LOGO } from './report-logo.js';
 import { firstName } from './tutor-report.js';
 import { PDF_TITLE, pdfModel } from './tutor-report.js';
 
@@ -12,6 +13,12 @@ const SMALL = 8.5;
 const NOTE = 7.5;
 const lead = ( size) => size * 1.28;
 const LABEL_WIDTH = 140;
+
+export const GAME_NAME = "Meadowlark's World: Whisker Academy";
+export const GAME_WEBSITE = 'meadowlarksworld.com';
+const LOGO = 43;
+let logoImage = (null);
+const logo = () => (logoImage ??= { width: REPORT_LOGO.width, height: REPORT_LOGO.height, data: bytesFromBase64(REPORT_LOGO.base64) });
 
 export const reportPdfName = (day) => `whisker-academy-report-${new Date(day * 86400000).toISOString().slice(0, 10)}.pdf`;
 
@@ -101,7 +108,12 @@ export function layoutPdf(model, { created = 0 } = {}) {
   };
 
   pdf.addPage();
-  let y = TOP;
+  const headTop = TOP - 22;
+  pdf.image(LEFT, headTop, LOGO, LOGO, logo());
+  text(LEFT + LOGO + 10, headTop + 19, GAME_NAME, { size: 13, bold: true });
+  text(LEFT + LOGO + 10, headTop + 33, GAME_WEBSITE, { size: BODY, gray: 0.3 });
+  pdf.line(LEFT, headTop + LOGO + 7, LEFT + WIDTH, headTop + LOGO + 7, { width: 0.5, gray: 0.6 });
+  let y = headTop + LOGO + 16;
   text(LEFT, y + 17, model.title, { size: 17, bold: true });
   y += 24;
   text(LEFT, y + BODY, model.subtitle, { size: BODY, gray: 0.3 });
@@ -118,7 +130,9 @@ export function layoutPdf(model, { created = 0 } = {}) {
 
   const newPage = () => {
     pdf.addPage();
-    text(LEFT, TOP - 14, `${model.title} (continued)`, { size: NOTE, gray: 0.35 });
+    text(LEFT, TOP - 14, `${GAME_NAME} · ${GAME_WEBSITE}`, { size: NOTE, gray: 0.35 });
+    const cont = `${model.title} (continued)`;
+    text(LEFT + WIDTH - textWidth(cont, false, NOTE), TOP - 14, cont, { size: NOTE, gray: 0.35 });
     y = TOP;
   };
 

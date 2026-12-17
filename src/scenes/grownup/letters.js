@@ -3,13 +3,34 @@ import { setLetterMark, sheetLetters } from '../../engine/letters.js';
 import { childWords } from '../../ui/child-words.js';
 import { esc, FONT_URL, printHtml } from '../../ui/print-pages.js';
 import { cornerFrame } from './gate.js';
-import { backToSkills, playBlock, rowsFor } from './skills.js';
+import { markingSection, skillLayout } from './skill.js';
 
 
 export const SHEET_TITLE = 'Letter practice';
 const RULES = Object.freeze([['top', 40], ['middle', 200], ['base', 360]]);
 const PARTS = Object.freeze(['model', 'dotted', 'start', 'blank']);
 const MARKS = Object.freeze([['work', 'Work on it'], ['fine', 'Fine']]);
+
+export function letterSheetButton(ctx) {
+  const letters = (ctx.content?.letters ?? []);
+  const sheetStatus = h('p', { class: 'gu-hint gu-sheet-status', role: 'status' });
+  const print = () => {
+    const ids = sheetLetters(ctx.content ?? {}, ctx.profile, ctx.states ?? new Map(), ctx.day);
+    const chosen = ids.map((id) => letters.find((l) => l.id === id)).filter((l) => l !== undefined);
+    if (chosen.length === 0) {
+      sheetStatus.textContent = 'Every letter is marked fine: there is nothing to practice on a sheet.';
+      return;
+    }
+    sheetStatus.textContent = `This sheet: ${ids.join(' ')}.`;
+    printHtml(letterSheetDocument( (chosen))).catch((err) => {
+      console.error('The letter sheet could not print', err);
+      sheetStatus.textContent = "Printing didn't work in this browser window.";
+    });
+  };
+  return h('div', { class: 'gu-letter-sheet' },
+    h('button', { type: 'button', class: 'gu-button gu-print-letters', onClick: print }, "Print this week's letters"),
+    sheetStatus);
+}
 
 export function sheetRow(letter) {
   const { w, h: tall } = letter.box;
@@ -96,31 +117,16 @@ export function mount(el, ctx, params = {}) {
     return h('div', { class: 'gu-letter', 'data-letter': id }, h('span', { class: 'gu-grapheme' }, id), group);
   };
 
-  const sheetStatus = h('p', { class: 'gu-hint', role: 'status' });
-  const print = () => {
-    const ids = sheetLetters(ctx.content ?? {}, ctx.profile, ctx.states ?? new Map(), ctx.day);
-    const chosen = ids.map((id) => letters.find((l) => l.id === id)).filter((l) => l !== undefined);
-    if (chosen.length === 0) {
-      sheetStatus.textContent = 'Every letter is marked fine: there is nothing to practice on a sheet.';
-      return;
-    }
-    sheetStatus.textContent = `This sheet: ${ids.join(' ')}.`;
-    printHtml(letterSheetDocument( (chosen))).catch((err) => {
-      console.error('The letter sheet could not print', err);
-      sheetStatus.textContent = "Printing didn't work in this browser window.";
-    });
-  };
-
-  const played = rowsFor(ctx).find((r) => r.id === 'letters');
+  const families = new Map();
+  for (const letter of letters) families.set(letter.family ?? '', [...(families.get(letter.family ?? '') ?? []), letter]);
+  const marked = Object.values(ctx.profile.letters ?? {}).filter((v) => v === 'fine').length;
   body.append(
-    backToSkills(ctx),
-    ...(played ? [playBlock(played, cw)] : []),
-    h('h2', { class: 'gu-subtitle' }, 'Your mark'),
-    h('p', {}, cw('Watch your child write the alphabet once, and mark what is already right. It skips those.')),
-    h('p', { class: 'gu-hint' }, cw('Fine letters never come up in the pencil round. Judge only where each letter starts and which way it goes.')),
-    h('div', { class: 'gu-actions' }, h('button', { type: 'button', class: 'gu-button', onClick: print }, 'Print a sheet of this week\'s letters')),
-    sheetStatus,
-    status,
-    h('div', { class: 'gu-letters' }, letters.map(cell)));
+    ...skillLayout(ctx, 'letters'),
+    markingSection(cw('Mark the letters your child writes well'), marked,
+      h('p', { class: 'gu-hint' }, cw('Watch your child write the alphabet once. Fine letters skip the pencil round.')),
+      status,
+      ...[...families.values()].map((group) => h('div', { class: 'gu-letter-group' },
+        h('h3', { class: 'gu-setting-label' }, `Letters like ${group.slice(0, 3).map((l) => l.id).join(', ')}`),
+        h('div', { class: 'gu-letters' }, group.map(cell))))));
   return () => {};
 }

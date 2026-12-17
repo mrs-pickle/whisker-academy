@@ -1,14 +1,15 @@
 import { h } from '../core/dom.js';
 import { LAST_LESSON, LESSONS } from '../curriculum/lessons.js';
-import { heartCheckWords, sampleVouches } from '../engine/heart-words.js';
+import { HEART_CHECK_MS, heartCheckWords, sampleVouches } from '../engine/heart-words.js';
 import { questDetail } from '../engine/quest-results.js';
 import { ASSESSMENT_DEADLINES, assessmentPlan, atLesson, confirmNew, confirmRetake } from '../engine/placement.js';
-import { isReadAloud, mixPlan, mixState, mixSummary } from '../engine/placement-mix.js';
+import { isReadAloud, MIX_MAX_ITEMS, mixPlan, mixState, mixSummary } from '../engine/placement-mix.js';
 import { cardSoundClips, createActivityView, wait } from '../activities/cards.js';
 import { childWords } from '../ui/child-words.js';
 import { clampTaughtUpTo } from '../profile/settings.js';
 import { closeAdultGate } from '../ui/adult-gate.js';
 import { COPILOT_HELP, layeredArt } from '../ui/components.js';
+import { createPartsProgress, partsBar } from '../ui/parts-bar.js';
 import { castArt } from '../ui/story-stage.js';
 import { checkPage } from './check.js';
 import { buildBaseline, questEndLines, questPage, seedWeakItems, spellTierFromDictation } from './entrance.js';
@@ -29,6 +30,8 @@ export const ASSESSMENT_VOICE = Object.freeze({
   dictation: 'v.entrance.dictation',
 });
 export const ladderGuess = (profile, settings) => (Number.isInteger(profile?.assessFrom) ? (profile.assessFrom) : settings.taughtUpTo);
+
+export const ASSESSMENT_PARTS = Object.freeze(['word games', 'heart words', 'spelling and a story']);
 
 const CLOSE_MS = 1800;
 const FIRST_WORDS_LESSON = 4;
@@ -71,6 +74,9 @@ export function mount(el, ctx) {
   };
   const view = createActivityView(el, ctx, { name: first ? 'entrance' : 'check', bg: 'bg/hall' });
   view.root.classList.add('activity-assessment');
+  const bar = partsBar([...ASSESSMENT_PARTS]);
+  view.root.append(bar);
+  const progress = createPartsProgress(bar, { now: () => clock.ms() });
   let box = null;
   const closeBox = () => {
     box?.remove();
@@ -103,21 +109,28 @@ export function mount(el, ctx) {
     await view.prompt([voice.welcome]);
 
     const mix = mixPlan(ctx.content, ladderGuess(ctx.profile, ctx.settings), { soundOf: cardSoundClips });
-    const answers = await askMix(view, mix, { open: () => open('mix'), helpText: HELP });
+    progress.begin(0, { most: MIX_MAX_ITEMS, budgetMs: ASSESSMENT_DEADLINES.mix });
+    const answers = await askMix(view, mix, { open: () => open('mix'), helpText: HELP, onStep: progress.step });
+    progress.end();
     const { suggested } = mixState(mix, answers);
     const reading = mixReading(answers);
     const plan = assessmentPlan(ctx.content, suggested, ctx.profile);
     if (answers.length > 0 && view.live()) await view.say([voice.thanks], 700);
     const heartFrom = clock.ms();
-    const heartWords = await askHeartWords(view, heartCheckWords(ctx.content, suggested, ctx.profile, first, ctx.settings.taughtUpTo), { clock });
+    const toAsk = heartCheckWords(ctx.content, suggested, ctx.profile, first, ctx.settings.taughtUpTo);
+    progress.begin(1, { most: toAsk.length, budgetMs: HEART_CHECK_MS });
+    const heartWords = await askHeartWords(view, toAsk, { clock, onStep: progress.step });
     heartMs = clock.ms() - heartFrom;
+    progress.end();
     const heart = suggested !== null && heartWords.length > 0 ? { level: suggested, words: heartWords } : null;
     if (heart && view.live()) await view.say([voice.thanks], 700);
-    const dictation = await dictateWords(view, plan.dictation, { open: () => open('dictation'), voice: { intro: ASSESSMENT_VOICE.dictation, thanks: voice.thanks } });
+    progress.begin(2, { most: plan.dictation.length + (plan.passage ? 1 : 0) });
+    const dictation = await dictateWords(view, plan.dictation, { open: () => open('dictation'), voice: { intro: ASSESSMENT_VOICE.dictation, thanks: voice.thanks }, onStep: progress.step });
     const passage = plan.passage && view.live()
       ? await readPassage(view, plan.passage, { prompt: voice.passage, thanks: voice.thanks }, first ? {} : { stop: true, note: STORY_NOTE }) : null;
     if (!view.live()) return;
     stopClock();
+    progress.end();
 
     view.show(hall('cheer'));
     await Promise.all([view.prompt(first ? questEndLines(ctx.audio) : [ASSESSMENT_VOICE.again.done]), wait(CLOSE_MS)]);

@@ -3,7 +3,7 @@ import { REV_KEY } from '../core/one-window.js';
 
 
 
-export const MAX_STUDENTS = 2;
+export const MAX_STUDENTS = 30;
 export const STUDENTS_KEY = 'students';
 export const CURRENT_KEY = 'current';
 export const BACKUP_KEY_PREFIX = 'backup:';

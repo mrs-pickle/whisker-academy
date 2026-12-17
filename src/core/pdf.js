@@ -86,8 +86,18 @@ function literal(text) {
 const pdfDate = (ms) => `D:${new Date(ms).toISOString().replace(/[-:T]/g, '').slice(0, 14)}Z`;
 
 
+export function bytesFromBase64(b64) {
+  const s = atob(b64);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+
 export function createPdf({ title = '', created = 0, producer = 'Whisker Academy' }) {
   const pages = [];
+  const pageImages = [];
+  const images = [];
   let current = -1;
   const page = () => {
     if (current < 0) throw new Error('addPage first');
@@ -95,7 +105,7 @@ export function createPdf({ title = '', created = 0, producer = 'Whisker Academy
   };
   const flip = ( y) => PAGE_HEIGHT - y;
   return {
-    addPage() { pages.push([]); current = pages.length - 1; },
+    addPage() { pages.push([]); pageImages.push(new Set()); current = pages.length - 1; },
     onPage(index) {
       if (!Number.isInteger(index) || index < 0 || index >= pages.length) throw new Error(`no page ${index}`);
       current = index;
@@ -112,6 +122,14 @@ export function createPdf({ title = '', created = 0, producer = 'Whisker Academy
       else if (fill !== undefined) page().push(`${num(fill)} g ${box} f`);
       else page().push(`${num(stroke ?? 0)} G ${num(width)} w ${box} S`);
     },
+    image(x, y, w, h, img) {
+      if (!img || !(img.data instanceof Uint8Array) || !(img.width > 0) || !(img.height > 0)) throw new Error('an image needs width, height and data');
+      const commands = page();
+      let n = images.indexOf(img);
+      if (n < 0) { images.push(img); n = images.length - 1; }
+      pageImages[current].add(n);
+      commands.push(`q ${num(w)} 0 0 ${num(h)} ${num(x)} ${num(flip(y + h))} cm /Im${n + 1} Do Q`);
+    },
     get pageCount() { return pages.length; },
     bytes() {
       if (pages.length === 0) throw new Error('a PDF needs a page');
@@ -119,6 +137,7 @@ export function createPdf({ title = '', created = 0, producer = 'Whisker Academy
       const fontObj = 3;
       const firstPage = 6;
       const kids = pages.map((_, i) => `${firstPage + i * 2} 0 R`).join(' ');
+      const imageObj = ( n) => firstPage + pages.length * 2 + n;
       objects.push('<< /Type /Catalog /Pages 2 0 R >>');
       objects.push(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
       objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
@@ -126,8 +145,15 @@ export function createPdf({ title = '', created = 0, producer = 'Whisker Academy
       objects.push(`<< /Title ${literal(title)} /Producer ${literal(producer)} /CreationDate (${pdfDate(created)}) >>`);
       for (const [i, commands] of pages.entries()) {
         const stream = commands.join('\n');
-        objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 ${fontObj} 0 R /F2 ${fontObj + 1} 0 R >> >> /Contents ${firstPage + i * 2 + 1} 0 R >>`);
+        const used = [...pageImages[i]].sort((a, b) => a - b);
+        const xobjects = used.length ? ` /XObject << ${used.map((n) => `/Im${n + 1} ${imageObj(n)} 0 R`).join(' ')} >>` : '';
+        objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Resources << /Font << /F1 ${fontObj} 0 R /F2 ${fontObj + 1} 0 R >>${xobjects} >> /Contents ${firstPage + i * 2 + 1} 0 R >>`);
         objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+      }
+      for (const img of images) {
+        let data = '';
+        for (let i = 0; i < img.data.length; i += 0x8000) data += String.fromCharCode(...img.data.subarray(i, i + 0x8000));
+        objects.push(`<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${img.data.length} >>\nstream\n${data}\nendstream`);
       }
       let out = '%PDF-1.4\n%âãÏÓ\n';
       const offsets = [];

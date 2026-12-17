@@ -5,7 +5,9 @@ import { exportBackup } from '../../profile/backup.js';
 import { childWords } from '../../ui/child-words.js';
 import { PRE_STUDENTS_BACKUP_KEY } from '../../profile/migrate.js';
 import { createStudentStore } from '../../profile/students.js';
-import { askGrownUp, cornerFrame, studentLine } from './gate.js';
+import { dayNumber } from '../../core/dates.js';
+import { askGrownUp, cornerFrame, refreshHeader as refreshCornerHeader } from './gate.js';
+import { noteBackup } from './summary.js';
 import { removeStudentSection } from './remove-student.js';
 import { applyRestore, isoDay, readSafetyCopy, restoreControls } from './restore.js';
 import { closeAdultGate } from '../../ui/adult-gate.js';
@@ -26,8 +28,14 @@ export function backupIntro(flavour = FLAVOUR) {
       "Your child's progress is kept on this phone or tablet. Save a backup file now and then, and before moving to a new device: restore it there from this screen.",
       "The device's own backup (iCloud or Google) may keep a copy of the game too, but it comes back only when a whole device is restored or the app is reinstalled, and not on demand. The backup file you save here is the copy to trust.",
     ]
-    : ["Your child's progress is kept in this browser on this device. Save a backup file now and then, and before moving to another computer or device: restore it there from this screen."];
+    : ["Your child's progress is kept on this device. Save a backup file now and then, and before moving to another computer or device: restore it there from this screen."];
 }
+
+export const RESTORE_HELP = "Pick a backup file from this game. It is checked first, and a bad file changes nothing. You see the names, lessons and date before anything is replaced. A copy of what is here is kept, so you can put it back. The file's PIN comes back too, unless another student stays on this device.";
+
+export const RESTORE_WHERE = "A whole-device file replaces every student on this device. One student's file can replace a student, or be added as a new one.";
+
+export const SAVED_LINE = 'Saved to your Downloads. Keep it somewhere safe.';
 
 export const PUT_BACK = 'The progress from before the last restore is back. What was here a moment ago is kept in its place, so you can switch back the same way.';
 
@@ -64,19 +72,17 @@ export function mount(el, ctx, params = {}) {
       return;
     }
     downloadText(el, urls, text, file);
-    message.textContent = `Backup file made: ${file}. ${done}`;
+    message.textContent = done;
+    await noteBackup(ctx, Number.isFinite(ctx.day) ? ctx.day : dayNumber(new Date()));
   });
   const saved = isoDay(ctx.day);
-  const save = () => saveFile(() => exportBackup(ctx.store, { saved }), backupFileName(ctx.day), exportMessage,
-    cw("Your browser puts it in your Downloads. Keep it somewhere safe; it holds your child's progress and your recordings."));
-  const saveDevice = () => saveFile(() => exportBackup( (base), { saved }), deviceBackupFileName(ctx.day), deviceMessage,
-    'Your browser puts it in your Downloads. Keep it somewhere safe; it holds every student on this device and your recordings.');
+  const save = () => saveFile(() => exportBackup(ctx.store, { saved }), backupFileName(ctx.day), exportMessage, SAVED_LINE);
+  const saveDevice = () => saveFile(() => exportBackup( (base), { saved }), deviceBackupFileName(ctx.day), deviceMessage, SAVED_LINE);
 
-  const restoring = restoreControls(ctx, { label: 'Restore from a backup', onRestored: () => { refreshHeader(); drawUndo(); } });
-  const refreshHeader = () => {
-    const header = el.querySelector('.gu-student');
-    if (header) header.textContent = studentLine(ctx);
-  };
+  const saveButton = h('button', { type: 'button', class: 'gu-button gu-primary gu-big gu-save-backup', onClick: () => onSave() }, 'Save a backup');
+  const restoring = restoreControls(ctx, { label: 'Restore from a backup', onRestored: () => { refreshHeader(); drawUndo(); },
+    onOpen: (open) => { saveButton.classList.toggle('gu-primary', !open); } });
+  const refreshHeader = () => refreshCornerHeader(el, ctx);
   const removing = base && students.length > 1 ? removeStudentSection(ctx, {
     backup: async ( id) => {
       await ctx.save();
@@ -139,30 +145,35 @@ export function mount(el, ctx, params = {}) {
   }
   drawUndo();
 
+  const saveMain = base ? saveDevice : save;
+  const mainMessage = base ? deviceMessage : exportMessage;
+  const who = name || cw('your child');
+  function onSave() { saveMain().catch((err) => console.error(err)); }
   body.append(...[
-    ...backupIntro(ctx.flavour ?? FLAVOUR).map((line) => h('p', {}, cw(line))),
-    h('div', { class: 'gu-row gu-wrap gu-backup-main' },
-      h('button', { type: 'button', class: 'gu-button gu-primary gu-big', onClick: () => { save().catch((err) => console.error(err)); } }, 'Save a backup'),
-      restoring.nodes[0]),
-    exportMessage,
-    h('section', { class: 'gu-setting' },
-      h('h2', { class: 'gu-setting-label' }, students.length > 1 && name ? `Save ${name}'s backup file` : 'Save a backup'),
-      h('p', { class: 'gu-help' }, cw("One .json file with your child's progress, the settings, the color-in pages and your recordings. It records the day it was saved; your child's name is never in the file name."))),
-    base ? h('section', { class: 'gu-setting', 'data-setting': 'device-backup' },
-      h('h2', { class: 'gu-setting-label' }, 'Save everything on this device'),
-      h('p', { class: 'gu-help' }, 'One .json file with every student on this device, the settings and your recordings. Restoring it replaces every student on the device it is restored on.'),
-      h('button', { type: 'button', class: 'gu-button', onClick: () => { saveDevice().catch((err) => console.error(err)); } }, 'Save everything on this device'),
-      deviceMessage) : null,
+    h('section', { class: 'gu-setting gu-backup-main', 'data-setting': 'save' },
+      saveButton,
+      h('p', { class: 'gu-help' }, 'Keep the file somewhere safe, like email or a cloud drive.'),
+      mainMessage),
     h('section', { class: 'gu-setting', 'data-setting': 'restore' },
-      h('h2', { class: 'gu-setting-label' }, 'Restore from a backup'),
-      h('p', { class: 'gu-help' }, students.length > 0
-        ? "Pick a backup file saved from this game (any file can be picked: what is inside is checked first, and a file that is not a good backup changes nothing). You see the names, lessons and the day it was saved before anything is replaced, and a copy of the progress here is kept first. One student's file can replace a student here, or be added as a new one while there is room; a file of everything on a device replaces every student here. Restoring brings back the grown-up PIN from the file, unless another student stays on this device."
-        : 'Pick a backup file saved from this game (any file can be picked: what is inside is checked first, and a file that is not a good backup changes nothing). You see the names, lessons and the day it was saved before anything is replaced, and a copy of the progress here is kept first. A restore also brings back the grown-up PIN from the file.'),
+      restoring.nodes[0],
+      h('p', { class: 'gu-help' }, "Replaces progress on this device with the file's. We keep a copy first."),
       ...restoring.nodes.slice(1)),
     undo,
     message,
-    older,
-    removing].filter((node) => node !== null));
+    h('details', { class: 'gu-fold', 'data-fold': 'more-backup' },
+      h('summary', {}, 'More backup choices'),
+      base ? h('section', { class: 'gu-setting', 'data-setting': 'student-backup' },
+        h('button', { type: 'button', class: 'gu-button gu-save-one', onClick: () => { save().catch((err) => console.error(err)); } }, `Save just ${who}`),
+        h('p', { class: 'gu-help' }, cw('For moving your child to another device.')),
+        exportMessage) : null,
+      older,
+      removing),
+    h('details', { class: 'gu-fold', 'data-fold': 'restore-help' },
+      h('summary', {}, 'What happens when I restore?'),
+      h('p', { class: 'gu-help' }, RESTORE_HELP),
+      h('p', { class: 'gu-help' }, RESTORE_WHERE),
+      ...backupIntro(ctx.flavour ?? FLAVOUR).slice(1).map((line) => h('p', { class: 'gu-help' }, cw(line)))),
+  ].filter((node) => node !== null));
   return () => { for (const url of urls) URL.revokeObjectURL(url); closeAdultGate(); };
 }
 

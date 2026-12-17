@@ -47,7 +47,7 @@ export function closeAdultGate() {
   showing?.close(false);
 }
 
-export function adultGate(ctx, { random = Math.random, root, app = nativePlugins()?.App, now = Date.now } = {}) {
+export function adultGate(ctx, { random = Math.random, root, app = nativePlugins()?.App, now = Date.now, lead } = {}) {
   void ctx;
   if (showing) return showing.promise;
   const doc = globalThis.document;
@@ -116,6 +116,7 @@ export function adultGate(ctx, { random = Math.random, root, app = nativePlugins
   const cover = h('div', { class: 'adult-gate-cover', onKeydown: onKey },
     h('div', { class: 'gu-card adult-gate', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'adult-gate-title' },
       h('h2', { class: 'gu-title adult-gate-title', id: 'adult-gate-title' }, 'For grown-ups'),
+      lead ? h('p', { class: 'adult-gate-lead adult-gate-what' }, lead) : null,
       h('p', { class: 'adult-gate-lead' }, 'Please answer this sum to go on.'),
       prompt,
       form,

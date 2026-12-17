@@ -21,7 +21,7 @@ const PHRASE_GAP_MS = 80;
 const TILE_SIZE = 110;
 
 
-export async function readLines(view, lines, { open, voice, helpText, tipsFor, pick }) {
+export async function readLines(view, lines, { open, voice, helpText, tipsFor, pick, onStep }) {
   const log = [];
   const at = [];
   const results = [];
@@ -128,6 +128,7 @@ export async function readLines(view, lines, { open, voice, helpText, tipsFor, p
     log[log.length - 1] = { ...line, marks, stopped: scoreLine(marks).stopped };
     results.push({ word: current, mode: 'read', correct: got.correct, helped: got.helped, ms: Math.round(now() - start) });
     setUndo(banner, true);
+    onStep?.(results.length);
     await pause(row);
   }
   banner.remove();
@@ -201,7 +202,7 @@ export async function dictateWord(view, word) {
   return { word, mode: 'spell', correct: built.join('') === word.w, helped: false, ms: ms ?? 0, built: [...built] };
 }
 
-export async function dictateWords(view, words, { open, voice }) {
+export async function dictateWords(view, words, { open, voice, onStep }) {
   const results = [];
   if (words.length === 0 || !view.live()) return results;
   view.root.classList.add('activity-spell');
@@ -210,6 +211,7 @@ export async function dictateWords(view, words, { open, voice }) {
   for (const word of words) {
     if (!view.live() || !open()) break;
     results.push(await dictateWord(view, word));
+    onStep?.(results.length);
   }
   if (results.length > 0) await view.say([voice.thanks], 700);
   view.root.classList.remove('activity-spell');

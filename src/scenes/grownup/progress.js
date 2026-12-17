@@ -7,8 +7,7 @@ import { summarize } from '../../engine/progress.js';
 import { childName, childWords } from '../../ui/child-words.js';
 import { isComplete } from '../../profile/profile.js';
 import { isTooFast, passageLines, passageTimer, TOO_FAST_NOTE } from '../passage-timer.js';
-import { cornerFrame } from './gate.js';
-import { storyNoteBox } from './instant.js';
+import { redirectOld } from './gate.js';
 
 
 const MS_PER_DAY = 86400000;
@@ -82,7 +81,7 @@ function checksSection(ctx, cw) {
   const practice = practiceVsNew(ctx.profile, ctx.content ?? {}, ctx.states);
   const none = formsLeft(ctx.content?.checks, ctx.profile.checks ?? []).length === 0 && (ctx.content?.checks?.forms ?? []).length > 0;
   return [
-    h('h2', { class: 'gu-subtitle' }, 'Monthly checks'),
+    h('h3', { class: 'gu-subtitle' }, 'Monthly checks'),
     checks.length === 0 ? h('p', { class: 'gu-empty' }, cw('No monthly check yet. One is ready 28 days after the starting check (the Entrance Quest or the Assessment).')) : null,
     h('table', { class: 'gu-table gu-check-table' },
       h('thead', {}, head),
@@ -95,27 +94,35 @@ function checksSection(ctx, cw) {
         row('Spelled, anchor', (c) => cell(c.spelled.anchor)),
         row('Spelled, new', (c) => (c.kind === 'baseline' ? '—' : cell(c.spelled.new))),
         row('Passage', (c) => passageCellText(c.passage)),
-        checks.length === 0 ? null : h('tr', {}, h('th', {}, ''), columns.map((c) => h('td', {}, c.kind === 'baseline' ? '' : h('button', { type: 'button', class: 'gu-button gu-small gu-check-answers', onClick: () => {
-          ctx.router.go('grownup/quest-results', { unlocked: true, check: String(c.index) }).catch(( err) => console.error("The check's answers could not open", err));
-        } }, 'See every answer')))))),
+      )),
     h('p', { class: 'gu-hint' }, 'A passage marked "not timed" was stopped before the end. That is not a low score.'),
     ...practice.map((p) => h('p', { class: 'gu-check-practice' }, practiceLine(p))),
     practice.length > 0 ? h('p', { class: 'gu-hint' }, cw(GAP_NOTE)) : null,
     reached50 ? h('p', { class: 'gu-hint' }, PH_NOTE) : null,
-    ...CHECK_NOTES.map((text) => h('p', { class: 'gu-hint' }, text)),
+    h('details', { class: 'gu-more-about' }, h('summary', {}, 'More about this'), CHECK_NOTES.map((text) => h('p', { class: 'gu-hint' }, text))),
     none ? h('p', { class: 'gu-note' }, NO_FORM_NOTE) : null,
   ].filter((node) => node !== null);
 }
 
 const outOf = (part) => (part && part.total > 0 ? `${part.correct} of ${part.total}` : 'not checked');
 
-export function mount(el, ctx, params = {}) {
-  const body = cornerFrame(el, ctx, params, 'progress');
-  if (!body) return () => {};
+export function practiceTable(ctx) {
   const cw = childWords(ctx);
-  const r = progressReport(ctx.states, ctx.profile);
-  const b = r.baseline;
+  const r = progressReport(ctx.states ?? new Map(), ctx.profile);
+  if (r.weeks.length === 0) return [];
+  return [
+    h('h3', { class: 'gu-subtitle' }, 'Practice by week'),
+    h('table', { class: 'gu-table gu-practice-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Week of'), h('th', {}, 'Sessions'), h('th', {}, 'Rounds'), h('th', {}, 'Active minutes'))),
+      h('tbody', {}, r.weeks.map((w) => h('tr', {}, h('td', {}, weekLabel(w.week)),
+        h('td', {}, w.partPlayed > 0 ? `${w.sessions} (${w.partPlayed} part-played)` : w.sessions), h('td', {}, w.rounds), h('td', {}, w.minutes))))),
+    !r.weeks.some((w) => w.partPlayed > 0) ? null : h('p', { class: 'gu-hint' }, cw('A part-played session was left before the end. Its rounds and minutes count.')),
+  ].filter((node) => node !== null);
+}
 
+export function checksBlock(ctx) {
+  const cw = childWords(ctx);
+  const b = ctx.profile.baseline ?? null;
   const passage = ctx.content?.entrance?.passage;
   const passageCell = h('td', { class: 'gu-passage-cell' });
   const retime = h('div', { class: 'gu-retime', role: 'group', 'aria-label': cw("Time your child's reading again"), hidden: true });
@@ -153,50 +160,21 @@ export function mount(el, ctx, params = {}) {
   };
   drawPassage();
 
-  const stat = (label, value) => h('div', { class: 'gu-stat' }, h('span', { class: 'gu-stat-value' }, String(value)), h('span', { class: 'gu-stat-label' }, label));
-
-  body.append(...[
-    storyNoteBox(ctx).el,
-    h('p', { class: 'gu-note' }, cw("What to watch here is steady practice, more words and sounds mastered, and the baseline compared with later checks. Your child's lesson, its moves and the latest accuracy are on Today.")),
-
-    h('h2', { class: 'gu-subtitle' }, 'Practice'),
-    r.weeks.length === 0 ? h('p', { class: 'gu-empty' }, 'No sessions yet.') : h('table', { class: 'gu-table' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Week of'), h('th', {}, 'Sessions'), h('th', {}, 'Rounds'), h('th', {}, 'Active minutes'))),
-      h('tbody', {}, r.weeks.map((w) => h('tr', {}, h('td', {}, weekLabel(w.week)),
-        h('td', {}, w.partPlayed > 0 ? `${w.sessions} (${w.partPlayed} part-played)` : w.sessions), h('td', {}, w.rounds), h('td', {}, w.minutes))))),
-    !r.weeks.some((w) => w.partPlayed > 0) ? null : h('p', { class: 'gu-hint' }, cw('A part-played session is one left before the end of the path. Its rounds and minutes count, and coming back the same day carries on from the first round not finished.')),
-
-    h('h2', { class: 'gu-subtitle' }, 'Mastered'),
-    h('div', { class: 'gu-stats' },
-      stat('words', r.mastered.words),
-      stat('sound cards', r.mastered.cards),
-      stat('still learning', r.learning),
-      stat(cw("heart words known from your child's answers"), heartFromAnswers(ctx.profile)),
-      stat(cw("heart words Known on your child's list"), r.instantKnown)),
-    h('p', { class: 'gu-hint' }, cw(`Mastered means right without help on 2 different days, after several reviews. A later slip sends an item back for more practice; its history is kept. Heart words are counted as on Skills > Heart words: "from your child's answers" means read right in the Assessment or on 2 days in play; "Known on your child's list" also counts the ones the tutor marked.`)),
-    h('p', { class: 'gu-hint' }, cw(`"Sound cards" here counts the cards mastered in play. Your mark on Skills > Sounds is different: it is how your child's tutor sees each card, and it only changes which cards the drill shows more often.`)),
-
-    ...((ctx.content?.letters ?? []).length === 0 ? [] : [
-      h('h2', { class: 'gu-subtitle' }, 'Letter writing'),
-      h('ul', { class: 'gu-list gu-letter-families' }, letterFamilies(ctx.content, ctx.profile, ctx.states ?? new Map()).map((f) => h('li', {}, familyLine(f)))),
-      h('p', { class: 'gu-hint' }, cw('Secure: marked fine in Skills > Letter writing, or written right on several days. Practicing: met in the pencil round.')),
-    ]),
-
-    h('h2', { class: 'gu-subtitle' }, 'Baseline (Entrance Quest)'),
-    b ? h('table', { class: 'gu-table' }, h('tbody', {},
+  const placements = Array.isArray(ctx.profile.placements) ? ctx.profile.placements : [];
+  const nodes = [
+    b ? h('h3', { class: 'gu-subtitle' }, placements.length > 0 ? 'The first check' : 'The first check (Entrance Quest)') : null,
+    b ? h('table', { class: 'gu-table gu-baseline' }, h('tbody', {},
       h('tr', {}, h('th', {}, 'Played on'), h('td', {}, Number.isFinite(b.day) ? weekLabel(b.day) : '')),
       h('tr', {}, h('th', {}, 'Real words read'), h('td', {}, outOf(b.real))),
       h('tr', {}, h('th', {}, 'Made-up words read'), h('td', {}, outOf(b.nonsense))),
-      h('tr', {}, h('th', {}, 'Dictated words spelled'), h('td', {}, `${outOf(b.dictation)}${b.dictation?.tier ? ` (spelling starts at tier ${b.dictation.tier}: ${TIER_NOTES[ (b.dictation.tier)] ?? 'the easiest words first'})` : ''}`)),
-      h('tr', {}, h('th', {}, 'Passage'), passageCell)))
-      : h('p', { class: 'gu-empty' }, cw("The Entrance Quest hasn't been played yet. It starts the first time your child presses Play.")),
-    b ? h('button', { type: 'button', class: 'gu-button', onClick: () => {
-      ctx.router.go('grownup/quest-results', { unlocked: true }).catch(( err) => console.error('Quest results could not open', err));
-    } }, 'See every answer') : null,
+      h('tr', {}, h('th', {}, 'Dictated words spelled'), h('td', {}, `${outOf(b.dictation)}${b.dictation?.tier ? ` (spelling starts with ${TIER_NOTES[ (b.dictation.tier)] ?? 'the easiest words'})` : ''}`)),
+      h('tr', {}, h('th', {}, 'Passage'), passageCell))) : null,
     b ? retimeMessage : null,
     ...checksSection(ctx, cw),
+  ].filter((node) => node !== null);
+  return { nodes: (nodes), overlay: b ? retime : null };
+}
 
-    h('p', { class: 'gu-hint' }, cw("To erase your child's progress and begin again with the Entrance Quest, use Start over at the end of More settings, in Settings."))].filter((node) => node !== null));
-  if (b) (body.closest('.grownup') ?? el).append(retime);
-  return () => {};
+export function mount(el, ctx, params = {}) {
+  return redirectOld('progress', ctx, params);
 }

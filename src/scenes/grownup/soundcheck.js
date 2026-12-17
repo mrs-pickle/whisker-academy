@@ -2,8 +2,7 @@ import { h } from '../../core/dom.js';
 import { PHONEMES } from '../../curriculum/phonemes.js';
 import { FLAVOUR } from '../../core/flavour.js';
 import { childWords } from '../../ui/child-words.js';
-import { cornerFrame } from './gate.js';
-import { mount as mountSound } from './sound.js';
+import { cornerFrame, redirectOld } from './gate.js';
 
 export const FLAGS_KEY = 'soundFlags';
 const MANIFEST = 'assets/audio/manifest.json';
@@ -114,7 +113,7 @@ export async function readManifest(fetchFn = (url) => globalThis.fetch(url)) {
 }
 
 export function mount(el, ctx, params = {}) {
-  if ((ctx.flavour ?? FLAVOUR) === 'app') return mountSound(el, ctx, params);
+  if ((ctx.flavour ?? FLAVOUR) === 'app') return redirectOld('sound', ctx, params);
   const body = cornerFrame(el, ctx, params, 'soundcheck');
   if (!body) return () => {};
 
@@ -269,8 +268,11 @@ export function mount(el, ctx, params = {}) {
   const search = (h('input', { class: 'gu-input', type: 'search', placeholder: 'Find a clip (a word, a sound, a line)', 'aria-label': 'Find a clip', autocomplete: 'off' }));
 
   body.append(
-    h('p', {}, "Listen to each clip. If one sounds off, flag it, or record it again in your own voice: your recording replaces it everywhere in the game. Start with Sounds (about 45 short clips, 5 minutes). Sounds should have no extra \"uh\": /b/, not \"buh\"."),
-    h('p', { class: 'gu-hint' }, cw('Flag marks a clip you want to come back to (to record it again, or to ask the tutor). It adds a "flagged" tag here and changes nothing in the game. Type "flagged" in the search to list the clips you flagged. The small "clip" name under each line is only a label for finding it.')),
+    h('p', {}, "For checking the narrator's recordings."),
+    h('details', { class: 'gu-more-about' }, h('summary', {}, 'More about this'),
+      h('p', { class: 'gu-hint' }, 'Open a group to play its recordings. Record one again, and yours plays everywhere in the game.'),
+      h('p', { class: 'gu-hint' }, 'Flag marks a clip you want to come back to. It changes nothing in the game.'),
+      h('p', { class: 'gu-hint' }, 'Type "flagged" in the search to list the clips you flagged.')),
     message,
     h('section', { class: 'gu-names' },
       h('h2', { class: 'gu-subtitle' }, 'The names (optional)'),
@@ -301,10 +303,9 @@ export function mount(el, ctx, params = {}) {
     }
     listing.replaceChildren(...groups.map((group) => {
       const list = h('div', { class: 'gu-clip-list' });
-      const details = h('details', { class: 'gu-group', open: group.key === 'p' },
+      const details = h('details', { class: 'gu-group' },
         h('summary', { class: 'gu-group-title' }, `${group.title} (${group.ids.length})`), list);
       const fill = () => { if (!list.hasChildNodes()) list.append(...group.ids.map((id) => clipRow(id))); };
-      if (group.key === 'p') fill();
       details.addEventListener('toggle', () => { if ( (details).open) fill(); });
       return details;
     }));
