@@ -1,6 +1,9 @@
 import { isRecipe, sameRecipe } from '../engine/page-recipe.js';
 import { heroOf } from './hero.js';
 import { owns, withUnlocked } from './profile.js';
+import { deviceWords } from '../core/wording.js';
+
+const DX = deviceWords();
 
 
 
@@ -33,7 +36,7 @@ const MADE_NAME = 'A page from the story';
 const FAMILY_ID = /^fam-(\d+)$/;
 const NOT_A_PICTURE = "That file isn't a PNG, JPEG or WebP picture, so it wasn't added.";
 const UNREADABLE = "That picture couldn't be opened, so it wasn't added. Try saving it again as a PNG or JPEG.";
-const NOT_SAVED = "That picture couldn't be saved in this browser, so it wasn't added.";
+const NOT_SAVED = DX("That picture couldn't be saved in this browser, so it wasn't added.");
 
 const isDay = (v) => v === null || Number.isFinite(v);
 const isSize = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;

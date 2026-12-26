@@ -1,4 +1,4 @@
-import { secondClick } from '../activities/cards.js';
+import { now, secondClick } from '../activities/cards.js';
 import { readAloud } from '../activities/story.js';
 import { h } from '../core/dom.js';
 import { createLock } from '../core/lock.js';
@@ -13,6 +13,7 @@ export function mount(el, ctx, params = {}) {
     return () => {};
   }
   const lock = createLock();
+  const shown = now();
   let endScene = () => {};
   const host = h('div', { class: 'visit-scene' });
 
@@ -25,7 +26,7 @@ export function mount(el, ctx, params = {}) {
   const step = (className, label, by) => {
     const button = (h('button', { type: 'button', class: ['visit-step', className], 'aria-label': label,
       onClick: ( event) => {
-        if (button.disabled || secondClick(event)) return;
+        if (button.disabled || secondClick(event, shown)) return;
         at += by;
         show();
       } }, h('span', { class: 'visit-arrow', 'aria-hidden': 'true' })));
@@ -34,7 +35,7 @@ export function mount(el, ctx, params = {}) {
   const back = step('visit-back', 'The page before', -1);
   const forward = step('visit-next', 'The next page', 1);
   const list = bigButton({ label: 'Chapters', icon: 'ui/book', onClick: (event) => {
-    if (secondClick(event)) return;
+    if (secondClick(event, shown)) return;
     ctx.audio.stop();
     lock.run(() => ctx.router.go('chapters')).catch((err) => console.error('Chapters could not open', err));
   } });

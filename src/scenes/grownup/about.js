@@ -1,3 +1,4 @@
+import { BRAND } from '../../core/brand.js';
 import { redirectOld } from './gate.js';
 
 export const NOTICES = Object.freeze([
@@ -7,7 +8,7 @@ export const NOTICES = Object.freeze([
   'CMUdict (BSD-2-Clause): the pronunciation dictionary used to check word pronunciations.',
 ]);
 
-export const NARRATION_CREDIT = "The narrator's voice was made by Mom, with ElevenLabs.";
+export const NARRATION_CREDIT = BRAND.narrationCredit;
 
 export const SOUNDS_CREDIT = 'The letter sounds were recorded by a family member, and the stretched-out words are put together from those recordings.';
 

@@ -1,5 +1,8 @@
+import { FLAVOUR } from '../core/flavour.js';
+import { isNative } from '../core/platform.js';
 import { keepPages, markPrinted, pageBlobId, pagesNow } from '../profile/pages.js';
 import { pageUrl } from './page-parts.js';
+import { tooBigToShow } from './prepare-image.js';
 
 
 
@@ -11,6 +14,10 @@ const FRAME = 'print-frame';
 const list = (v) => (Array.isArray(v) ? v : []);
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const cssUrl = (u) => String(u).replace(/[\s"'\\<>()]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()}`);
+
+export function canPrint({ flavour = FLAVOUR, global = globalThis } = {}) {
+  return flavour !== 'app' && !isNative(global);
+}
 
 export function wordsForStrip(todayRecord, content, max = STRIP_MAX) {
   const limit = Number.isInteger(max) && max > 0 ? max : 0;
@@ -76,7 +83,8 @@ export function printPages(entries, { doc = globalThis.document, ...options } = 
   return printHtml(printDocumentFor(entries, options), { doc });
 }
 
-export function printHtml(html, { doc = globalThis.document } = {}) {
+export function printHtml(html, { doc = globalThis.document, flavour = FLAVOUR } = {}) {
+  if (!canPrint({ flavour })) return Promise.resolve(false);
   waiting?.settle(false);
   return new Promise((resolve, reject) => {
     const frame = (doc.createElement('iframe'));
@@ -143,7 +151,7 @@ export async function printLibraryPages(ctx, metas, doc = globalThis.document) {
         src = await madeUrl(ctx, meta);
       } else {
         const blob = await ctx.store.getBlob(pageBlobId(meta.id));
-        if (blob instanceof Blob) urls.push(src = URL.createObjectURL(blob));
+        if (blob instanceof Blob && !(await tooBigToShow(blob))) urls.push(src = URL.createObjectURL(blob));
       }
       if (src === null) {
         console.warn(`The picture of ${meta.id} is not here, so it was not printed`);

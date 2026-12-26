@@ -187,8 +187,9 @@ async function sayAloud(view, pa, { copilot, first }) {
   const clicked = new Promise((resolve) => { heard = resolve; });
   let hearing = false;
   let stopPass = () => {};
+  const shown = now();
   const hear = bigButton({ label: 'Hear it', icon: 'ui/speaker', onClick: (event) => {
-    if (secondClick(event)) return;
+    if (secondClick(event, shown)) return;
     const at = now();
     view.lock.run(async () => {
       hearing = true;

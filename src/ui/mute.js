@@ -22,7 +22,8 @@ export function createMute({ audio, game }) {
     if (registered) Promise.resolve(ctx.save()).catch((err) => console.error('The sound setting could not be saved', err));
   };
   const button = h('button', { type: 'button', class: 'mute-button', 'aria-label': 'Sound off', hidden: true,
-    onClick: () => set(!muted()) }, picture);
+    onClick: () => set(!muted()) }, picture,
+    h('span', { class: 'mute-switch', 'aria-hidden': 'true' }));
   draw();
   return {
     button,

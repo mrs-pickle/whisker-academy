@@ -1,14 +1,15 @@
-import { CORRESPONDENCES } from '../curriculum/correspondences.js';
+import { CORRESPONDENCES, graphemeLesson } from '../curriculum/correspondences.js';
 import { canDictate } from '../curriculum/dictation.js';
 import { isDecodable } from '../curriculum/decodable.js';
 import { hasShortIE } from '../curriculum/ie-nasal.js';
+import { LESSONS } from '../curriculum/lessons.js';
 import { soundKind } from '../curriculum/phonemes.js';
 import { isRControlled, shapeTier } from '../curriculum/tiers.js';
 import { finishedSessions, isExtraPractice } from '../profile/profile.js';
 import { isDue, isOverdue } from './itemstate.js';
 import { waitingPasses } from './passes.js';
 import { REHEARSAL_NEXT_START, REHEARSAL_OFFSETS } from './rehearsal.js';
-import { againScene, chapterOpen, nextStoryScene, readingContext, sceneReadable } from './story-place.js';
+import { againScene, chapterOpen, nextStoryScene, readingContext, sceneReadable, storyHeld, storyNeeds } from './story-place.js';
 
 
 
@@ -28,6 +29,11 @@ const ROUND_SIZES = Object.freeze({
   20: Object.freeze({ warmup: 6, cards: 16, spell: 6, chain: 2, charm: 2, story: 2 }),
 });
 const DEFAULT_MINUTES = 15;
+const ROUND_ORDER = Object.freeze(['warmup', 'cards', 'pencil', 'spell', 'chain', 'charm', 'story', 'alone']);
+const HEART_CARDS = Object.freeze({ 10: 1, 15: 2, 20: 2 });
+export const MOVE_UP_MIN_ANSWERS = 10;
+const SCORED_ALONE = new Set(['blend', 'isolate', 'segment', 'syllables']);
+const WARMUP_MAX = 12;
 
 const PENCIL_TRIM = Object.freeze({ 15: Object.freeze({ warmup: 4, cards: 8 }), 20: Object.freeze({ cards: 12 }) });
 const PENCIL_LETTERS = 2;
@@ -140,10 +146,14 @@ function isFirstSessionBack(states, day) {
 }
 
 export function buildSession({ content, states, settings, profile, day, rng, lastAccuracy }) {
-  const sizes = ROUND_SIZES[settings.sessionMinutes] ?? ROUND_SIZES[DEFAULT_MINUTES];
-  const slots = Object.values(sizes).reduce((sum, n) => sum + n, 0);
+  const usual = ROUND_SIZES[settings.sessionMinutes] ?? ROUND_SIZES[DEFAULT_MINUTES];
   const extra = isExtraPractice(profile, day);
-  const pools = gatherPools(content, settings, profile, { again: sizes.story > 1 && !extra });
+  const pools = gatherPools(content, settings, profile, { again: usual.story > 1 && !extra });
+  const pencilTrim = pencilPlanned(profile, settings, day) ? PENCIL_TRIM[ (settings.sessionMinutes)] : undefined;
+  const cardIds = new Set([pools.cards, pools.read, pools.nonsense, pools.iePairs, pools.sshPairs, pools.endPairs].flat().map(c => c.id)).size;
+  const filledIn = (warmup, cards) => Math.max(warmup, Math.min(WARMUP_MAX, warmup + cards - cardIds));
+  const sizes = { ...usual, warmup: filledIn(usual.warmup, usual.cards) };
+  const slots = Object.values(sizes).reduce((sum, n) => sum + n, 0);
   const waiting = extra ? waitingPasses(profile, day).filter(r => r.untilRight === true) : waitingPasses(profile, day);
   const waitingKeys = new Set(waiting.map(w => `${w.id}#${w.mode}`));
   const passedIn = (pool, size) => {
@@ -204,16 +214,24 @@ export function buildSession({ content, states, settings, profile, day, rng, las
 
   const pace = paceOf(settings, content, back ? 0 : p.read.filter(isNewWord).length, lastAccuracy);
   const pairMax = Math.floor(sizes.cards / 2);
-  const pencilCards = pencilPlanned(profile, settings, day) ? PENCIL_TRIM[ (settings.sessionMinutes)].cards : undefined;
+  const pencilCards = pencilTrim?.cards;
   const wordBase = Math.ceil(sizes.cards / pace.wordPart);
-  const wordCap = (pencilCards ?? sizes.cards) - MIN_SOUND_CARDS;
+  const needed = Object.values(profile.instant ?? {}).includes('learning') ? storyNeeds(content, profile, settings) : [];
+  const needRank = (c) => { const at = needed.indexOf( (c.text)); return at < 0 ? needed.length : at; };
+  const charmFree = Math.max(0, sizes.charm - passing.charm.length);
+  const heartDue = p.instant.filter(c => c.status === 'learning' && c.state !== undefined && due(c) && !passing.charm.includes(c))
+    .sort((a, b) => needRank(a) - needRank(b) || since( (a.state)) - since( (b.state)));
+  const heartMax = back ? 0 : HEART_CARDS[ (settings.sessionMinutes)] ?? HEART_CARDS[DEFAULT_MINUTES];
+  const heartPlaces = needed.length > 0 && storyHeld(content, profile, settings) ? Math.min(heartMax, heartDue.filter(c => needRank(c) < needed.length).length) : 0;
+  const heartUnmet = p.instant.filter(c => c.status === 'learning' && c.state === undefined && !passing.charm.includes(c));
+  const newHeartRoom = Math.max(0, heartUnmet.length > 0 && heartDue.length <= charmFree - 1 + heartPlaces ? Math.max(charmFree - heartDue.length, Math.min(1, charmFree)) : 0);
+  const storyHearts = heartUnmet.filter(c => needed.includes( (c.text))).sort((a, b) => needRank(a) - needRank(b));
+  const wordCap = (pencilCards ?? sizes.cards) - MIN_SOUND_CARDS - Math.min(heartPlaces, heartDue.length);
   const wordMax = wordBase + Math.max(0, Math.min(pace.morePlaces, wordCap - wordBase));
   const spellSet = new Set(p.spell.map(c => c.id));
   const spellPassed = passing.spell.filter(c => c !== first);
-  const charmPassed = passing.charm;
   const spellFree = Math.max(0, sizes.spell - (first ? 1 : 0) - spellPassed.length);
   const spellDue = new Set(p.spell.filter(due).map(c => c.id));
-  const metLearning = p.instant.filter(c => c.status === 'learning' && c.state !== undefined).length;
   const newReading = new Map(p.read.filter(isNewWord).map(c => [c.id, c]));
   const unmet = back ? [] : p.read.filter(c => isNewWord(c) && (c.lesson) < settings.taughtUpTo);
   const held = heldPlaces(wordMax, unmet.length, pace.backfill);
@@ -225,15 +243,15 @@ export function buildSession({ content, states, settings, profile, day, rng, las
       return (c.tier) < profile.spellTier ? { c, round: 'spellLow', alt: own } : own;
     }),
     ...p.read.filter(c => isNewWord(c) && !spellSet.has(c.id)).map(c => ({ c, round: 'cards' })),
-    ...p.instant.filter(c => c.status === 'learning' && c.state === undefined).map(c => ({ c, round: 'charm' })),
+    ...(storyHearts.length > 0 ? storyHearts.slice(0, Math.max(1, newHeartRoom)) : heartUnmet).map(c => ({ c, round: 'charm' })),
   ], newQuota(lastAccuracy, pace.quotaShift), {
     spell: spellRoom,
     spellLow: Math.max(0, Math.min(pace.spellLow, spellFree - spellRoom)),
     cards: Math.max(0, Math.min(Math.max(wordMax - held - dueRoom(p.read.filter(c => !spellDue.has(c.id)), sizes.cards),
       Math.min(pace.morePlaces, wordMax - 1 - held)),
       pencilCards !== undefined && pace.morePlaces > 0 ? Math.floor((wordCap - held) / REHEARSAL_OFFSETS.length) : Infinity)),
-    charm: Math.max(0, sizes.charm - charmPassed.length),
-  }, metLearning < sizes.charm ? 'charm' : null, rng);
+    charm: newHeartRoom,
+  }, newHeartRoom > 0 ? 'charm' : null, rng);
   const freshFor = (round) => fresh.filter(f => f.round === round || (round === 'spell' && f.round === 'spellLow')).map(f => f.c);
   const newRound = (size) => createRound(size, due, late);
 
@@ -266,6 +284,9 @@ export function buildSession({ content, states, settings, profile, day, rng, las
     return true;
   };
   for (const c of freshFor('cards')) addWord(c, true);
+  const charmNew = freshFor('charm');
+  const heartCards = heartDue.slice(Math.max(0, charmFree - charmNew.length)).slice(0, heartMax);
+  for (const c of heartCards.slice(0, heartPlaces)) cards.add(c);
   let pairs = 0;
   const addPairs = (list) => {
     let n = 0;
@@ -286,6 +307,7 @@ export function buildSession({ content, states, settings, profile, day, rng, las
   addPairs([...dueFirst(p.sshPairs), ...weightedOrder(p.sshPairs.filter(c => c.state === undefined), rng)]);
   addPairs([...dueFirst(p.endPairs), ...weightedOrder(p.endPairs.filter(c => c.state === undefined), rng)]);
   for (const c of dueFirst(toRead)) addWord(c);
+  for (const c of heartCards.slice(heartPlaces)) addWord(c);
   const review = toRead.filter(c => (c.state === undefined ? (c.lesson) <= start : back && knows(c)));
   const reviewOrder = [...fillers(review.filter(c => !spellSet.has(c.id))), ...fillers(review.filter(c => spellSet.has(c.id)))];
   for (const c of back ? [...reviewOrder.filter(knows), ...reviewOrder.filter(c => !knows(c))] : reviewOrder) addWord(c);
@@ -302,10 +324,10 @@ export function buildSession({ content, states, settings, profile, day, rng, las
   for (const c of byPriority(p.chains)) chain.add(c);
 
   const charm = newRound(sizes.charm);
-  const charmHead = headWith(charm, charmPassed, c => c.status === 'learning' && c.state === undefined);
-  for (const c of freshFor('charm')) charm.add(c, true);
+  const charmHead = headWith(charm, passing.charm, c => c.status === 'learning' && c.state === undefined);
+  for (const c of charmNew) charm.add(c, true);
+  for (const c of heartDue) charm.add(c);
   const met = p.instant.filter(c => c.state !== undefined || c.status === 'known');
-  for (const c of dueFirst(met.filter(c => c.status === 'learning'))) charm.add(c);
   for (const c of dueFirst(met.filter(c => c.status !== 'learning'))) charm.add(c);
   for (const c of fillers(met.filter(c => c.status === 'learning'))) charm.add(c);
   for (const c of fillers(met.filter(c => c.status === 'known'))) charm.add(c);
@@ -328,7 +350,8 @@ export function buildSession({ content, states, settings, profile, day, rng, las
   const heads = new Map(built.map(b => [b.activity, b.head]));
   let planned = rounds;
   if (pencil.length > 0) {
-    const trim = (PENCIL_TRIM[ (settings.sessionMinutes)]);
+    const { cards: toCards, warmup: toWarmup = usual.warmup } = (pencilTrim);
+    const trim = ({ cards: toCards, warmup: filledIn(toWarmup, toCards) });
     planned = rounds.map(r => (r.activity === 'warmup' || r.activity === 'cards')
       ? { ...r, items: trimRound(r.items, trim[r.activity] ?? r.items.length, heads.get(r.activity) ?? 0) } : r);
     const at = planned.findIndex(r => r.activity !== 'warmup' && r.activity !== 'cards');
@@ -338,7 +361,13 @@ export function buildSession({ content, states, settings, profile, day, rng, las
   const used = new Set(planned.flatMap(r => r.items.map(i => i.id)));
   const alone = scene && settings.wordsAlone !== false ? wordsAlone(content, scene, new Set(pools.read.map(c => c.id.slice(2))), used, states, day,
     ALONE_WORDS[ (settings.sessionMinutes)] ?? ALONE_WORDS[DEFAULT_MINUTES]) : [];
-  if (alone.length === 0) return { day, rounds: planned };
+  const plan = (rounds) => {
+    const met = lessonPractised(content, settings, profile, states, day);
+    const all = met ? rounds : withLessonItem(rounds, lessonItems(content, settings, profile), p, { start, due, heads });
+    const onHerOwn = settings.copilot === false || profile.sessions?.at(-1)?.copilot === false;
+    return { day, rounds: onHerOwn ? withScoredAlone(all, p, content, { due, heads, rng }) : all };
+  };
+  if (alone.length === 0) return plan(planned);
   let room = 0;
   planned = planned.map(r => {
     if (r.activity !== 'cards') return r;
@@ -347,7 +376,80 @@ export function buildSession({ content, states, settings, profile, day, rng, las
     return { ...r, items };
   });
   const kept = alone.slice(0, room);
-  return { day, rounds: kept.length > 0 ? [...planned, { activity: 'alone', items: kept }] : planned };
+  return plan(kept.length > 0 ? [...planned, { activity: 'alone', items: kept }] : planned);
+}
+
+function withScoredAlone(rounds, pools, content, { due, heads, rng }) {
+  const scored = new Set((content.warmup ?? []).filter(( it) => SCORED_ALONE.has(it.type)).map(( it) => `pa:${it.id}`));
+  const planned = new Set(rounds.flatMap(r => r.items.map(i => `${i.id}#${i.mode}`)));
+  let short = MOVE_UP_MIN_ANSWERS - rounds.flatMap(r => r.items).filter(i => i.mode === 'spell' || i.mode === 'hear' || i.id.startsWith('pr:') || scored.has(i.id)).length;
+  if (short <= 0) return rounds;
+  const hear = new Map(pools.cards.filter(c => c.mode === 'hear' && !planned.has(c.key)).map(c => [c.id, c]));
+  const warmups = rng.shuffle(pools.warmup.filter(c => scored.has(c.id) && !planned.has(c.key)));
+  const item = (c) => ({ id: c.id, mode: c.mode, isNew: false, isReview: due(c) });
+  const turned = rounds.map(r => (r.activity !== 'cards' ? r : { ...r, items: r.items.map((i, n) => {
+    const c = i.mode === 'see' && n >= (heads.get('cards') ?? 0) ? hear.get(i.id) : undefined;
+    if (!c || short <= 0) return i;
+    short--;
+    return item(c);
+  }) }));
+  return turned.map(r => (r.activity !== 'warmup' || short <= 0 ? r
+    : { ...r, items: [...r.items, ...warmups.slice(0, Math.min(short, Math.max(0, WARMUP_MAX - r.items.length))).map(item)] }));
+}
+
+export function lessonItems(content, settings, profile) {
+  const n = settings.taughtUpTo;
+  if (!Array.isArray(content?.words)) return new Set();
+  const spellTier = Number.isInteger(profile?.spellTier) ? profile.spellTier : 1;
+  const her = { ...profile, spellTier };
+  const own = (x) => x.lesson === n;
+  const ownWords = { words: content.words.filter(own) };
+  const chains = Array.isArray(content.chains) ? content.chains.filter(own) : [];
+  const steps = new Set(chains.flatMap(( ch) => ch.steps));
+  const stepWords = { words: content.words.filter(( w) => steps.has(w.w)), chains };
+  return new Set([
+    ...eligibleWords(ownWords, settings, her, 'read').filter(w => rWordAllowed(her, w.tier)).map(w => `w:${w.w}`),
+    ...eligibleWords(ownWords, settings, her, 'spell').map(w => `w:${w.w}`),
+    ...eligibleChains(stepWords, settings, her).map(ch => `ch:${ch.id}`),
+    ...(LESSONS.find(l => l.n === n)?.heartWords ?? []).filter(w => her.instant?.[w] === 'learning' || her.instant?.[w] === 'known').map(w => `iw:${w}`),
+  ]);
+}
+
+export function lessonPractised(content, settings, profile, states, day, selfChecked = []) {
+  const ids = lessonItems(content, settings, profile);
+  if (ids.size === 0) return true;
+  const own = (key) => ids.has(key.slice(0, key.lastIndexOf('#')));
+  if (selfChecked.some(own)) return true;
+  for (const [key, state] of states) {
+    if ((state?.last === day || (Array.isArray(state?.days) && state.days.length > 0)) && own(key)) return true;
+  }
+  return false;
+}
+
+function withLessonItem(rounds, ids, pools, { start, due, heads }) {
+  if (rounds.some(r => r.activity !== 'pencil' && r.items.some(i => ids.has(i.id)))) return rounds;
+  const options = [
+    ...pools.read.map(c => ({ activity: ('cards'), c })), ...pools.instant.map(c => ({ activity: ('charm'), c })),
+    ...pools.spell.map(c => ({ activity: ('spell'), c })), ...pools.chains.map(c => ({ activity: ('chain'), c })),
+  ].filter(({ c }) => ids.has(c.id));
+  const { activity, c } = options.filter(o => o.activity === options[0].activity).sort((a, b) => (a.c.tier ?? 1) - (b.c.tier ?? 1))[0] ?? {};
+  if (!activity || !c) return rounds;
+  const unseen = c.state === undefined;
+  const isNew = unseen && (activity === 'charm' ? c.status === 'learning' : activity === 'spell' && (c.lesson) > start);
+  const item = { id: c.id, mode: c.mode, isNew, isReview: !isNew && due(c), ...(activity === 'cards' && unseen && (c.lesson) > start ? { model: (true) } : {}) };
+  const at = rounds.findIndex(r => r.activity === activity);
+  if (at < 0) {
+    const order = ROUND_ORDER.indexOf(activity);
+    const before = rounds.findIndex(r => ROUND_ORDER.indexOf(r.activity) > order);
+    return before < 0 ? [...rounds, { activity, items: [item] }] : [...rounds.slice(0, before), { activity, items: [item] }, ...rounds.slice(before)];
+  }
+  const items = [...rounds[at].items];
+  const sound = (i) => i.id.startsWith('g:');
+  const spare = items.filter(sound).length > MIN_SOUND_CARDS;
+  const last = (may) => items.reduce((at, i, n) => (n >= (heads.get(activity) ?? 0) && !i.isNew && !i.model && !i.isReview && may(i) ? n : at), -1);
+  const gives = [last(i => spare && sound(i)), last(i => !sound(i) && !i.id.startsWith('pr:')), last(sound)].find(n => n >= 0);
+  if (gives === undefined) items.push(item); else items[gives] = item;
+  return rounds.map((r, n) => (n === at ? { activity, items } : r));
 }
 
 function trimForAlone(items, size, head) {
@@ -361,8 +463,8 @@ function trimForAlone(items, size, head) {
     }
   };
   cut(sound);
-  cut((i) => !i.id.startsWith('pr:') && !i.isReview);
-  cut((i) => !i.id.startsWith('pr:'));
+  cut((i) => !/^(pr|iw):/.test(i.id) && !i.isReview);
+  cut((i) => !/^(pr|iw):/.test(i.id));
   return out;
 }
 
@@ -545,7 +647,7 @@ function gatherPools(content, settings, profile, { again }) {
     warmup: content.warmup
       .filter(it => it.minLesson <= taughtUpTo && (sShContrast || !(it.choices?.includes('s') && it.choices.includes('sh'))) && rWordAllowed(profile, warmupTier(it)))
       .map(it => cand(`pa:${it.id}`, 'pa')),
-    cards: profile.deck.flatMap(card => CARD_MODES.map(mode =>
+    cards: profile.deck.filter(card => graphemeLesson(card.g) <= taughtUpTo).flatMap(card => CARD_MODES.map(mode =>
       cand(`g:${card.g}`, mode, { weight: card.status === 'learning' ? LEARNING_CARD_WEIGHT : 1 }))),
     iePairs: ieEmphasis ? content.pairs.ie.filter(pr => pr.every(w => readable.has(w))).map(pr => pairCand(pr, 'ie')) : [],
     sshPairs: sShContrast && taughtUpTo >= SSH_MIN_LESSON

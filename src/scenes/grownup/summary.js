@@ -146,6 +146,7 @@ export async function readLastBackup(ctx) {
 
 export async function noteBackup(ctx, day) {
   const store = ctx?.store?.base ?? ctx?.store;
-  if (typeof store?.put !== 'function') return;
-  try { await store.put(LAST_BACKUP_KEY, day); } catch (err) { console.warn('The backup day could not be noted', err); }
+  const write = typeof store?.set === 'function' ? store.set : typeof store?.put === 'function' ? store.put : null;
+  if (!write) return;
+  try { await write.call(store, LAST_BACKUP_KEY, day); } catch (err) { console.warn('The backup day could not be noted', err); }
 }

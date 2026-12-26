@@ -11,6 +11,8 @@ import { castArt } from '../ui/story-stage.js';
 import { TH_TIPS } from '../ui/tips.js';
 import { dictateWords, QUEST_DEADLINES, readLines, readPassage, sectionOpen } from './reading-check.js';
 import { createActiveClock, libraryForTheDay, partsForTheDay } from './session.js';
+import { usesSumGate } from '../ui/adult-gate.js';
+import { FLAVOUR } from '../core/flavour.js';
 
 
 export const LEAVE_CHECK = 'Leave? It starts again next time.';
@@ -62,7 +64,8 @@ export function checkPage(profile, { pages, parts, content, states, day }) {
 export function mount(el, ctx) {
   const form = ctx.settings?.copilot ? formFor(ctx.content, ctx.settings, ctx.profile) : null;
   if (!form) {
-    ctx.router.go('grownup/dashboard', { unlocked: true }).catch(( err) => console.error('Today could not open', err));
+    const [name, params] = usesSumGate(ctx.flavour ?? FLAVOUR) ? ['grownup/gate', { next: 'dashboard' }] : ['grownup/dashboard', { unlocked: true }];
+    ctx.router.go(name, params).catch(( err) => console.error('Today could not open', err));
     return () => {};
   }
   const records = new Map((ctx.content.checks?.items ?? []).map(( r) => [r.w, r]));
@@ -87,7 +90,7 @@ export function mount(el, ctx) {
   };
   const stopAsking = ctx.onHome?.(( leave) => {
     if (box) return;
-    const stay = h('button', { type: 'button', class: 'gu-button gu-primary', onClick: closeBox }, 'Stay');
+    const stay = h('button', { type: 'button', class: 'gu-button gu-primary', 'data-back': 'close', onClick: closeBox }, 'Stay');
     box = h('div', { class: 'quest-leave-cover' },
       h('div', { class: 'quest-leave', role: 'group', 'aria-label': 'Leave Read to Kitty' },
         h('p', { class: 'quest-leave-text' }, LEAVE_CHECK),

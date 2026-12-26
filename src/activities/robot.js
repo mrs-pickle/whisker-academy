@@ -2,7 +2,7 @@ import { h } from '../core/dom.js';
 import { heartIndexes } from '../curriculum/decodable.js';
 import { artUrl } from '../ui/components.js';
 import { isKnown, showNext, untilHerTurn, herTurn, notYet } from './cards.js';
-import { heartLine, shownWord } from './charm.js';
+import { heartLine, shownParts } from './charm.js';
 
 
 export const ROBOT_REST_DAYS = 5;
@@ -33,7 +33,7 @@ export async function robotMoment(view, rec, hooks) {
   const real = `w.${rec.w}`;
   const silly = `rr.${rec.w}`;
 
-  const parts = iw.segs.map(( [g]) => h('span', { class: 'robot-part' }, shownWord(g)));
+  const parts = shownParts(iw.w, iw.segs.map(( [g]) => g)).map((g) => h('span', { class: 'robot-part' }, g));
   const card = h('div', { class: 'word-card robot-word', lang: 'en' }, ...parts);
   const gus = h('img', { class: 'robot-gus', src: artUrl('cast/gus-idle'), alt: '', draggable: 'false' });
   view.show(h('div', { class: 'robot-top' }, gus, card));

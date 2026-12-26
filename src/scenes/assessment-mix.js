@@ -18,6 +18,12 @@ export const MIX_VOICE = Object.freeze({
 const ADVANCE_MS = 300;
 const WORD_TILE = 120;
 const SOUND_TILE = 130;
+export const ROW_WORD = 3;
+
+export function wordPickFit(labels) {
+  const chars = Math.max(1, ...labels.map((label) => [...label].length));
+  return { stack: chars > ROW_WORD, chars };
+}
 
 export const soundClips = (item) => cardSoundClips( (item.g));
 
@@ -86,7 +92,9 @@ export async function askMix(view, plan, { open, helpText, onStep }) {
     let next = null;
     let onPick = () => {};
     const tiles = (item.choices ?? []).map((label) => tile({ label, size: item.type === 'hear' ? WORD_TILE : SOUND_TILE, onPick: (l) => onPick(l) }));
-    view.show(listenDisc(view, clips), h('div', { class: ['choice-row', 'assess-pick', item.type === 'hear' && 'words'], 'data-kind': item.type, 'data-lesson': String(item.lesson) }, tiles));
+    const fit = item.type === 'hear' ? wordPickFit(item.choices ?? []) : null;
+    view.show(listenDisc(view, clips), h('div', { class: ['choice-row', 'assess-pick', fit && 'words', fit?.stack && 'stack'],
+      style: fit ? { '--chars': String(fit.chars) } : undefined, 'data-kind': item.type, 'data-lesson': String(item.lesson) }, tiles));
     const first = !introduced.has(item.type);
     introduced.add(item.type);
     await view.prompt([MIX_VOICE[item.type], ...clips], { play: first ? [MIX_VOICE[item.type], ...clips] : clips });

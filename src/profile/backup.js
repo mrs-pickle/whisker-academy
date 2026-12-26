@@ -1,11 +1,17 @@
 import { REV_KEY } from '../core/one-window.js';
+import { FOUNDER_KEY } from '../core/founder.js';
 import { isItemState } from '../engine/itemstate.js';
 import { isProfileShape } from './profile.js';
-import { isSettingsShape } from './settings.js';
-import { BACKUP_KEY_PREFIX, DEVICE_SETTINGS, MAX_STUDENTS, STUDENTS_KEY, normalizeStudents } from './students.js';
+import { isPinHash, isSettingsShape } from './settings.js';
+import { BACKUP_KEY_PREFIX, DEVICE_SETTINGS, ENTITLEMENT_KEY, LAST_ID_KEY, MAX_STUDENTS, SAVE_VERSION_KEY, STUDENTS_KEY, normalizeStudents } from './students.js';
+import { deviceWords } from '../core/wording.js';
+import { PAGE_TYPES } from './pages.js';
+import { MAX_PIXELS, MAX_SIDE, headerSize, headerType } from '../ui/prepare-image.js';
+
+const DX = deviceWords();
 
 
-const isLocalKey = (key) => key === REV_KEY || key.startsWith(BACKUP_KEY_PREFIX);
+const isLocalKey = (key) => key === REV_KEY || key === SAVE_VERSION_KEY || key === ENTITLEMENT_KEY || key === FOUNDER_KEY || key === LAST_ID_KEY || key.startsWith(BACKUP_KEY_PREFIX);
 const STUDENT_KEY = /^s:s[1-9][0-9]{0,3}:(.*)$/;
 const SHAPES = Object.freeze({
   settings: isSettingsShape,
@@ -41,7 +47,7 @@ async function blobToDataUrl(blob) {
   return `data:${blob.type};base64,${btoa(binary)}`;
 }
 
-function dataUrlToBlob(url) {
+function decodeDataUrl(url) {
   const match = typeof url === 'string' ? DATA_URL.exec(url) : null;
   if (!match) return null;
   let binary;
@@ -52,13 +58,35 @@ function dataUrlToBlob(url) {
   }
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new Blob([bytes], { type: match[1] });
+  return { type: match[1], bytes };
+}
+
+const PAGE_PICTURE = /^(?:s:s[1-9][0-9]{0,3}:)?page:/;
+
+function isSafePagePicture({ type, bytes }) {
+  if (!PAGE_TYPES.includes(type) || headerType(bytes) !== type) return false;
+  const size = headerSize(bytes);
+  return size !== null && size.w <= MAX_SIDE && size.h <= MAX_SIDE && size.w * size.h <= MAX_PIXELS;
+}
+
+const STUDENT_ID = /^s:(s[1-9][0-9]{0,3}):/;
+
+async function leftBehindTest(store) {
+  const list = await store.get(STUDENTS_KEY);
+  if (list === undefined) return () => false;
+  const ids = new Set(normalizeStudents(list).map((s) => s.id));
+  if (ids.size === 0) return () => false;
+  return (id) => {
+    const match = STUDENT_ID.exec(id);
+    return match !== null && !ids.has(match[1]);
+  };
 }
 
 export async function exportBackup(store, { saved } = {}) {
+  const leftBehind = await leftBehindTest(store);
   const kv = Object.create(null);
   for (const key of await store.keys()) {
-    if (isLocalKey(key)) continue;
+    if (isLocalKey(key) || leftBehind(key)) continue;
     const value = await store.get(key);
     if (value === undefined) continue;
     try {
@@ -69,6 +97,7 @@ export async function exportBackup(store, { saved } = {}) {
   }
   const blobs = Object.create(null);
   for (const id of await store.blobIds()) {
+    if (leftBehind(id)) continue;
     const blob = await store.getBlob(id);
     if (blob === undefined) continue;
     blobs[id] = await blobToDataUrl(blob);
@@ -88,7 +117,7 @@ function parseBackup(text) {
   if (!isPlainObject(data) || data.format !== FORMAT) return notBackup;
   if (data.version !== VERSION) {
     const made = typeof data.version === 'number' ? ` (version ${data.version})` : '';
-    const newer = typeof data.version === 'number' && data.version > VERSION ? ' Update the game on this computer, then try again.' : '';
+    const newer = typeof data.version === 'number' && data.version > VERSION ? DX(' Update the game on this computer, then try again.') : '';
     return { ok: false, reason: `That backup was made by a different version of the game${made}, so it can't be loaded here.${newer}` };
   }
   const damaged = { ok: false, reason: 'That backup file looks damaged, so nothing was changed.' };
@@ -104,24 +133,26 @@ function parseBackup(text) {
   }
   const blobs = new Map();
   for (const [id, url] of Object.entries(data.blobs)) {
-    const blob = dataUrlToBlob(url);
-    if (!blob) return damaged;
-    blobs.set(id, blob);
+    const decoded = decodeDataUrl(url);
+    if (!decoded) return damaged;
+    if (PAGE_PICTURE.test(id) && !isSafePagePicture(decoded)) continue;
+    blobs.set(id, new Blob([decoded.bytes], { type: decoded.type }));
   }
   return { ok: true, kv: new Map(Object.entries(data.kv).filter(([key]) => !isLocalKey(key))), blobs };
 }
 
-const hasSessions = (profile) => profile !== null && typeof profile === 'object' && Array.isArray(profile.sessions) && profile.sessions.length > 0;
+const hasProgress = (profile) => profile !== null && typeof profile === 'object'
+  && ((Array.isArray(profile.sessions) && profile.sessions.length > 0) || (typeof profile.princessName === 'string' && profile.princessName.trim() !== ''));
 
 export function checkBackup(text) {
   const parsed = parseBackup(text);
   if (!parsed.ok) return parsed;
-  const hasPin = typeof parsed.kv.get('settings')?.pin === 'string';
+  const hasPin = isPinHash(parsed.kv.get('settings')?.pin);
   if (parsed.kv.has(STUDENTS_KEY)) {
     const ids = normalizeStudents(parsed.kv.get(STUDENTS_KEY)).map((s) => s.id);
-    return { ok: true, kind: 'device', students: ids.length, hasPin, hasProgress: ids.some((id) => hasSessions(parsed.kv.get(`s:${id}:profile`))) };
+    return { ok: true, kind: 'device', students: ids.length, hasPin, hasProgress: ids.some((id) => hasProgress(parsed.kv.get(`s:${id}:profile`))) };
   }
-  return { ok: true, kind: 'student', students: 1, hasPin, hasProgress: hasSessions(parsed.kv.get('profile')) };
+  return { ok: true, kind: 'student', students: 1, hasPin, hasProgress: hasProgress(parsed.kv.get('profile')) };
 }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -157,9 +188,9 @@ export function previewBackup(text) {
 }
 
 async function replaceAll(store, kv, blobs) {
-  for (const [key, value] of kv) await store.set(key, value);
   for (const [id, blob] of blobs) await store.putBlob(id, blob);
-  for (const key of await store.keys()) if (!kv.has(key) && !isLocalKey(key)) await store.del(key);
+  const stale = (await store.keys()).filter((key) => !kv.has(key) && !isLocalKey(key));
+  await store.setMany([...kv, ...stale.map((key) => ([key, undefined]))]);
   for (const id of await store.blobIds()) if (!blobs.has(id)) await store.delBlob(id);
 }
 
@@ -181,6 +212,11 @@ export async function importBackup(store, text, { keepPin = false } = {}) {
   const oneStudent = typeof ( (store).student) === 'string';
   if (deviceFile && oneStudent) return { ok: false, reason: 'That backup holds everything on a device, so it restores only as everything on this device; nothing was changed.' };
   if (!deviceFile && !oneStudent && await store.get(STUDENTS_KEY) !== undefined) return { ok: false, reason: "That backup holds one student's progress, so it restores only as one student; nothing was changed." };
+  const fileSettings = parsed.kv.get('settings');
+  const herePin = (await store.get('settings'))?.pin;
+  if (!keepPin && !isPinHash(fileSettings?.pin) && isPinHash(herePin)) {
+    parsed.kv.set('settings', { ...(isPlainObject(fileSettings) ? fileSettings : {}), pin: herePin });
+  }
   if (keepPin) {
     const here = ((await store.get('settings')) ?? {});
     const file = parsed.kv.get('settings');
@@ -203,8 +239,8 @@ export async function importBackup(store, text, { keepPin = false } = {}) {
     try {
       await replaceAll(store, before.kv, before.blobs);
     } catch {
-      return { ok: false, reason: "The backup couldn't be saved in this browser window, and the progress saved here may be incomplete." };
+      return { ok: false, reason: DX("The backup couldn't be saved in this browser window, and the progress saved here may be incomplete.") };
     }
-    return { ok: false, reason: "The backup couldn't be saved in this browser window, so nothing was changed." };
+    return { ok: false, reason: DX("The backup couldn't be saved in this browser window, so nothing was changed.") };
   }
 }

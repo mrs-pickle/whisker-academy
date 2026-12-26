@@ -46,21 +46,6 @@ export function noteReturn(storage, { scene, student, now }) {
   } catch { }
 }
 
-export function takeReturn(storage, { student, registered, now }) {
-  let note;
-  try {
-    const raw = storage?.getItem(RETURN_KEY) ?? null;
-    if (raw === null) return null;
-    storage?.removeItem(RETURN_KEY);
-    note = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  const age = now - Number(note?.at);
-  if (note?.scene !== 'hub' || !registered || note.student !== student || !(age >= 0 && age <= RETURN_MS)) return null;
-  return 'hub';
-}
-
 export const studentOnShow = (doc = globalThis.document) => doc?.querySelector('.scene-layer')?.getAttribute('data-student') ?? null;
 
 export const SKIP_WAITING = 'skip-waiting';
@@ -209,7 +194,7 @@ export function keepUpToDate({
   };
 }
 
-if (globalThis.navigator?.serviceWorker) {
+if (globalThis.navigator?.serviceWorker && !globalThis.Capacitor) {
   const forced = new URLSearchParams(globalThis.location.search).get('sw') === '1';
   const updates = keepUpToDate({ workers: globalThis.navigator.serviceWorker, check: () => setUpOffline(forced) });
   watchForGame({ check: () => updates.check() });

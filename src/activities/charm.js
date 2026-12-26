@@ -1,5 +1,6 @@
 import { h } from '../core/dom.js';
 import { heartIndexes } from '../curriculum/decodable.js';
+import { shownHeart } from '../engine/heart-words.js';
 import { artUrl } from '../ui/components.js';
 import { addUnlocked, createActivityView, createOnce, isKnown, judgeAloud, knownInstant, listenDisc, runRound, showNext, wait } from './cards.js';
 import { protegeMoment } from './chain.js';
@@ -13,7 +14,16 @@ const HEART_MS = 900;
 const LETTER_MS = 550;
 
 
-export const shownWord = (w) => (w === 'i' ? 'I' : w);
+export const shownWord = (w) => shownHeart(w);
+
+export function shownParts(w, parts) {
+  if (shownWord(w) === w) return [...parts];
+  return parts.map((g, i) => (i === 0 && g ? g[0].toUpperCase() + g.slice(1) : g));
+}
+
+const isName = ( w) => w !== 'i' && shownWord(w) !== w;
+
+const uncapitalise = ( root) => root.classList.remove('charm-pronoun', 'charm-capital');
 
 export const letterClips = (g) => [...g.toLowerCase()].filter(ch => ch >= 'a' && ch <= 'z').map(ch => `ln.${ch}`);
 
@@ -90,6 +100,7 @@ async function charmWord(view, iw, { copilot, known, slow, bracelet, once }) {
   const board = h('div', { class: 'spell-board charm-board' });
   const bottom = h('div', { class: 'spell-bottom' });
   view.root.classList.toggle('charm-pronoun', iw.w === 'i');
+  view.root.classList.toggle('charm-capital', isName(iw.w));
   const disc = listenDisc(view, [clip]);
   let reading = false;
   let heardFirst = false;
@@ -103,7 +114,7 @@ async function charmWord(view, iw, { copilot, known, slow, bracelet, once }) {
   await view.prompt(['v.charm.build', clip]);
   const lastSound = await buildWord({ view, c, word: (iw), board, bottom, answered: () => {}, once, item: `iw:${iw.w}` }, slow);
   if (lastSound === null) {
-    view.root.classList.remove('charm-pronoun');
+    uncapitalise(view.root);
     return { pass: true };
   }
   bottom.replaceChildren();
@@ -119,12 +130,12 @@ async function charmWord(view, iw, { copilot, known, slow, bracelet, once }) {
   const judged = await judgeAloud(view, { copilot, kind: 'read', model: [clip], target: card, praise: 'charm' });
   reading = false;
   if ('pass' in judged) {
-    view.root.classList.remove('charm-pronoun');
+    uncapitalise(view.root);
     return judged;
   }
   const answer = heardFirst && 'correct' in judged ? { ...judged, helped: true } : judged;
 
-  const after = joinBracelet(view, iw, bracelet).then(() => { view.root.classList.remove('charm-pronoun'); });
+  const after = joinBracelet(view, iw, bracelet).then(() => { uncapitalise(view.root); });
   return { ...answer, after };
 }
 

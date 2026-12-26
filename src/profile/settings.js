@@ -34,6 +34,7 @@ const CARD_ROUTINES = Object.freeze(['sound', 'name-key-sound']);
 const TEXT_SPACINGS = Object.freeze(['normal', 'wide']);
 const NAME = /^[a-z][a-z0-9-]{0,23}$/;
 const MAX_PIN_HASH_LENGTH = 200;
+export const isPinHash = (pin) => typeof pin === 'string' && pin.length > 0 && pin.length <= MAX_PIN_HASH_LENGTH;
 const TIP_ID = /^[a-z][a-z0-9.-]{0,63}$/;
 const MAX_TIPS_SEEN = 64;
 
@@ -89,7 +90,7 @@ export function normalizeSettings(raw) {
     mixOffered: true,
     textSpacing: oneOf(r.textSpacing, TEXT_SPACINGS, d.textSpacing),
     tint: name(r.tint, d.tint),
-    pin: typeof r.pin === 'string' && r.pin.length > 0 && r.pin.length <= MAX_PIN_HASH_LENGTH ? r.pin : d.pin,
+    pin: isPinHash(r.pin) ? r.pin : d.pin,
     printWords: bool(r.printWords, d.printWords),
     flash: games ? bool(r.flash, d.flash) : true,
     gamesOffered: true,

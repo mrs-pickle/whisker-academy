@@ -117,6 +117,13 @@ export function againScene(content, profile, settings) {
   return previousMainScene(content, profile, settings);
 }
 
+export function storyHeld(content, profile, settings) {
+  const story = content.story ?? [];
+  const { ci } = mainPlace(story, profile);
+  const next = nextStoryScene(content, profile, settings);
+  return next === null || (next.kind !== 'main' && ci < story.length && chapterOpen(story[ci], settings));
+}
+
 export function storyNeeds(content, profile, settings) {
   const story = content.story ?? [];
   const reading = readingContext(content, profile, settings);

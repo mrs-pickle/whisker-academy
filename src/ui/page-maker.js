@@ -3,6 +3,7 @@ import { MAX_CAST, MAX_THINGS, shownIn, toggleCast, toggleThing, withPlace } fro
 import { chooseDayPage, keepPages, pageBlobId, pagesNow } from '../profile/pages.js';
 import { artUrl, nextButton } from './components.js';
 import { pageUrl, partUrl } from './page-parts.js';
+import { tooBigToShow } from './prepare-image.js';
 
 
 
@@ -45,9 +46,11 @@ export function createPageMaker(ctx, page, { options, choices, family, parts }, 
     const tile = h('button', { type: 'button', class: 'page-option', 'aria-label': 'A picture from home', 'aria-pressed': 'false', onClick: () => press(FAMILY) },
       picture, h('img', { class: 'page-option-star', src: artUrl('ui/sparkle'), alt: '', draggable: 'false' }));
     tiles.push(tile);
-    Promise.resolve(ctx.store.getBlob(pageBlobId(family.id))).then(( blob) => {
+    Promise.resolve(ctx.store.getBlob(pageBlobId(family.id))).then(async ( blob) => {
       if (!live()) return;
       if (!(blob instanceof Blob)) { tile.remove(); return; }
+      if (await tooBigToShow(blob)) { if (live()) tile.remove(); return; }
+      if (!live()) return;
       familyUrl = URL.createObjectURL(blob);
       onExit(() => URL.revokeObjectURL(familyUrl));
       picture.src = familyUrl;

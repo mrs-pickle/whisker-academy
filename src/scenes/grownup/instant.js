@@ -6,6 +6,9 @@ import { storyNeeds } from '../../engine/story-place.js';
 import { childWords } from '../../ui/child-words.js';
 import { CUSTOM_WORD, CUSTOM_WORD_MAX } from '../../profile/profile.js';
 import { cornerFrame } from './gate.js';
+import { deviceWords } from '../../core/wording.js';
+
+const DX = deviceWords();
 import { markingSection, skillLayout } from './skill.js';
 
 const shortDate = (day) => new Date(day * 86400000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -123,7 +126,7 @@ export function mount(el, ctx, params = {}) {
       status.textContent = done;
     } catch (err) {
       console.error('The instant word list could not be saved', err);
-      status.textContent = "Saving didn't work in this browser window.";
+      status.textContent = DX("Saving didn't work in this browser window.");
     }
   };
 

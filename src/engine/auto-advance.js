@@ -1,12 +1,11 @@
-import { CHOOSABLE_LESSONS, LAST_LESSON, LESSONS } from '../curriculum/lessons.js';
+import { CHOOSABLE_LESSONS, LAST_LESSON } from '../curriculum/lessons.js';
 import { MOVES_KEPT, POINTER_KEPT, withPointerLog, withTaughtLessons } from '../profile/profile.js';
 import { withLearnedHeartWords } from './heart-words.js';
 import { withMissesCarried } from './passes.js';
-import { eligibleChains, eligibleWords, rWordAllowed } from './session-builder.js';
+import { lessonPractised, MOVE_UP_MIN_ANSWERS } from './session-builder.js';
 
 
 export const MOVE_UP_SCORE = 0.85;
-export const MOVE_UP_MIN_ANSWERS = 10;
 
 export const lastTeachableLesson = (content) => Math.min(LAST_LESSON, Math.max(0, ...(content?.words ?? []).map((w) => w?.lesson).filter(Number.isFinite)));
 
@@ -16,26 +15,6 @@ export const moveUpScore = ({ answered, right, passed }) => {
   const out = answered + passCount(passed);
   return out > 0 ? right / out : 0;
 };
-
-export function lessonPractised(content, settings, profile, states, day) {
-  const n = settings.taughtUpTo;
-  if (!Array.isArray(content?.words)) return true;
-  const spellTier = Number.isInteger(profile?.spellTier) ? profile.spellTier : 1;
-  const her = { ...profile, spellTier };
-  const read = eligibleWords(content, settings, her, 'read').filter((w) => w.lesson === n && rWordAllowed(her, w.tier));
-  const ids = new Set([
-    ...read.map((w) => `w:${w.w}`),
-    ...eligibleWords(content, settings, her, 'spell').filter((w) => w.lesson === n).map((w) => `w:${w.w}`),
-    ...(Array.isArray(content.chains) ? eligibleChains(content, settings, her).filter((ch) => ch.lesson === n).map((ch) => `ch:${ch.id}`) : []),
-    ...(LESSONS.find((l) => l.n === n)?.heartWords ?? []).filter((w) => her.instant?.[w] === 'learning' || her.instant?.[w] === 'known').map((w) => `iw:${w}`),
-  ]);
-  if (ids.size === 0) return true;
-  for (const [key, state] of states) {
-    const met = state?.last === day || (Array.isArray(state?.days) && state.days.length > 0);
-    if (met && ids.has(key.slice(0, key.lastIndexOf('#')))) return true;
-  }
-  return false;
-}
 
 export function moveUpCheck(score, settings, content, practised = true) {
   const { answered } = score;
@@ -51,11 +30,11 @@ export function moveUpCheck(score, settings, content, practised = true) {
 
 export const withGameTaughtLesson = (profile, taughtUpTo) => withTaughtLessons(profile, taughtUpTo);
 
-export { withLearnedHeartWords };
+export { lessonPractised, MOVE_UP_MIN_ANSWERS, withLearnedHeartWords };
 
 export function withMoveUp(profile, settings, score, content, states, day) {
   const learned = withLearnedHeartWords(profile, states, day);
-  const check = moveUpCheck(score, settings, content, lessonPractised(content, settings, learned, states, day));
+  const check = moveUpCheck(score, settings, content, lessonPractised(content, settings, learned, states, day, score.selfChecked));
   if (!('to' in check)) return { profile: learned, settings, move: null };
   const { to } = check;
   const taught = withGameTaughtLesson(learned, to);

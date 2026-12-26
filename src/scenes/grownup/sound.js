@@ -2,16 +2,26 @@ import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
 import { normalizeSettings } from '../../profile/settings.js';
 import { redirectOld } from './gate.js';
+import { deviceWords } from '../../core/wording.js';
+import { FLAVOUR } from '../../core/flavour.js';
 
 export const TEST_CLIPS = Object.freeze(['v.hub.hello', 'w.cat']);
 
-export const FIX_IT = Object.freeze([
-  'Turn the volume up: the buttons on the side of a phone or tablet, or the volume keys or speaker icon on a computer.',
-  'iPhone or iPad: if the silent switch on the side shows orange, flip it back, then test again.',
-  'Bluetooth: if headphones or a speaker are connected, the sound plays there. Turn them on, or disconnect them.',
-  'Do Not Disturb or a Focus mode: on some phones and tablets it quiets apps. Turn it off, then test again.',
-  "The game's own sound: the speaker button with a slash, at the top left of the game, turns it off and on. It is also Game sound in Settings.",
-]);
+export const SILENT_SWITCH_TIP = 'iPhone or iPad: if the silent switch on the side shows orange, flip it back, then test again.';
+export const VOLUME_WHILE_PLAYING_TIP = "Press the volume up button while Kitty is talking (tap Test sound), so it turns up the game's sound.";
+
+export function fixItLines(flavour = FLAVOUR) {
+  const dx = deviceWords(flavour);
+  return Object.freeze([
+    dx('Turn the volume up: the buttons on the side of a phone or tablet, or the volume keys or speaker icon on a computer.'),
+    flavour === 'app' ? VOLUME_WHILE_PLAYING_TIP : SILENT_SWITCH_TIP,
+    'Bluetooth: if headphones or a speaker are connected, the sound plays there. Turn them on, or disconnect them.',
+    'Do Not Disturb or a Focus mode: on some phones and tablets it quiets apps. Turn it off, then test again.',
+    "The game's own sound: the speaker button with a slash, at the top left of the game, turns it off and on. It is also Game sound in Settings.",
+  ]);
+}
+
+export const FIX_IT = fixItLines();
 
 export const testClip = (audio) => TEST_CLIPS.find((id) => audio?.has?.(id) === true) ?? null;
 
@@ -62,7 +72,7 @@ export function testSoundControls(ctx, { persist = true, primary = true } = {}) 
     question.hidden = true;
     answer.replaceChildren(...[
       h('p', {}, 'Try these, one at a time, then test again:'),
-      h('ol', { class: 'gu-fix-list' }, FIX_IT.map((line) => h('li', {}, line))),
+      h('ol', { class: 'gu-fix-list' }, fixItLines(ctx.flavour ?? FLAVOUR).map((line) => h('li', {}, line))),
       soundOff() ? onButton() : null,
     ].filter((node) => node !== null));
   } }, 'No');

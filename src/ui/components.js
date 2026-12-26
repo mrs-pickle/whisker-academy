@@ -1,6 +1,7 @@
 import { artFile } from '../core/art-file.js';
 import { h } from '../core/dom.js';
 import { childText } from './child-words.js';
+import { heroLine, heroOf } from '../profile/hero.js';
 
 export const COPILOT_TURN = Object.freeze({
   read: "Grown-up's turn: did your child read it?",
@@ -53,6 +54,9 @@ export function tile({ label, onPick, size = 120 }) {
     onClick: () => onPick?.(label) }, h('span', { class: 'tile-label' }, label));
 }
 
+export const MANY_BOXES = 4;
+export const MOST_BOXES = 6;
+
 export function soundBoxes({ count, filled, glow }) {
   const boxes = [];
   for (let i = 0; i < count; i++) {
@@ -60,7 +64,7 @@ export function soundBoxes({ count, filled, glow }) {
     boxes.push(h('div', { class: ['sound-box', grapheme === null && 'empty', i === glow && 'glow'], 'data-index': i },
       grapheme === null ? null : h('span', { class: 'sound-box-label' }, grapheme)));
   }
-  return h('div', { class: ['sound-boxes', count > 4 && 'many'] }, boxes);
+  return h('div', { class: ['sound-boxes', count > MANY_BOXES && 'many', count > MOST_BOXES && 'most'] }, boxes);
 }
 
 export function takeBackButton({ onBack }) {
@@ -255,10 +259,16 @@ export function fullscreenButton() {
   return button;
 }
 
-export function kittenBubble({ lineId, text }) {
+export function kittenBubble({ lineId, text, caption }) {
   return h('div', { class: 'kitten-bubble', 'data-line': lineId },
     text ? h('span', { class: 'kitten-bubble-text' }, text)
-      : h('span', { class: 'kitten-bubble-dots', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')));
+      : [h('span', { class: 'kitten-bubble-dots', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
+        typeof caption === 'string' && caption !== '' ? h('span', { class: 'kitten-bubble-caption' }, caption) : null]);
+}
+
+export function lineWords(ctx, lineId) {
+  const words = heroLine(ctx?.content?.voice?.[lineId], heroOf(ctx?.profile));
+  return typeof words === 'string' ? words : undefined;
 }
 
 export function layeredArt(ids, className) {

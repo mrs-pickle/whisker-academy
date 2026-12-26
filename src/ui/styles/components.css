@@ -9,7 +9,7 @@
   border-radius: 50%;
   background: none;
 }
-.speaker-button img { display: block; width: 96px; height: 96px; }
+.speaker-button img { display: block; width: 96px; height: 96px; margin: auto; }
 .speaker-button::after { content: ''; position: absolute; inset: -12px; border-radius: 50%; }
 .speaker-button:active img { transform: scale(0.92); }
 
@@ -24,14 +24,30 @@
   border-radius: 50%;
   background: none;
 }
-.mute-button img { display: block; width: 96px; height: 96px; }
+.mute-button img { display: block; width: 96px; height: 96px; margin: auto; }
 .mute-button::after { content: ''; position: absolute; inset: -12px -12px -12px 0; border-radius: 50%; }
 .mute-button:active img { transform: scale(0.92); }
+.mute-switch {
+  position: absolute; right: -6px; bottom: -2px; width: 46px; height: 26px;
+  border: 4px solid var(--ink); border-radius: 13px; background: var(--gold); pointer-events: none;
+}
+.mute-switch::before {
+  content: ''; position: absolute; top: 1px; right: 1px; width: 16px; height: 16px;
+  border: 3px solid var(--ink); border-radius: 50%; background: #fff;
+}
+.mute-button[aria-pressed="true"] .mute-switch { background: #fff; }
+.mute-button[aria-pressed="true"] .mute-switch::before { right: auto; left: 1px; background: var(--ink); }
 .stage:has(.start) .mute-button,
 .stage:has(.colorin) .mute-button,
 .stage:has(.page-big) .mute-button,
 .stage[data-spacing="wide"]:has(.activity-entrance.activity-passage) .mute-button { left: 16px; top: 124px; }
+.stage:has(.start) .mute-button::after,
+.stage:has(.colorin) .mute-button::after,
+.stage:has(.page-big) .mute-button::after,
+.stage[data-spacing="wide"]:has(.activity-entrance.activity-passage) .mute-button::after { inset: 0 -12px -12px; }
 .stage:has(.hub) .mute-button { left: 16px; }
+.stage:has(.hub) .speaker-button:not([hidden]) ~ .mute-button { top: 124px; }
+.stage:has(.hub) .speaker-button:not([hidden]) ~ .mute-button::after { inset: 0 -12px -12px; }
 
 .fullscreen-button {
   position: absolute;
@@ -83,6 +99,7 @@
   font-weight: 700;
   line-height: 1;
   animation: invite 2.4s ease-in-out infinite;
+  overflow: hidden;
 }
 .next-button:active { transform: translateY(5px); box-shadow: 0 3px 0 var(--shadow); }
 .next-arrow {
@@ -170,6 +187,8 @@
   gap: 14px;
 }
 .sound-boxes.many { --box: 124px; }
+.sound-boxes.most { --box: 72px; gap: 10px; }
+.sound-boxes.most .sound-box { width: auto; min-width: calc(var(--box) + 16px); font-size: 60px; }
 .sound-box {
   display: flex;
   align-items: center;
@@ -394,6 +413,8 @@
   transform: rotate(45deg) skew(12deg, 12deg);
 }
 .kitten-bubble-dots { display: flex; gap: 12px; }
+.kitten-bubble:has(> .kitten-bubble-caption) { flex-direction: column; gap: 8px; width: max-content; max-width: 420px; padding-block: 14px; }
+.kitten-bubble-caption { font-size: max(24px, var(--min-text, 0px)); line-height: 1.3; text-align: center; }
 .kitten-bubble-dots span {
   width: 18px;
   height: 18px;
@@ -523,6 +544,7 @@
 .hub-adventure .big-button { animation: invite 2.4s ease-in-out infinite; }
 .hub-adventure.done-today .big-button { animation: none; }
 .big-button-princess { width: 50px; height: 90px; margin: -8px 0; }
+.big-button:has(> .big-button-princess) { overflow: hidden; }
 .big-button-icon { object-fit: contain; }
 .hub-grownup {
   position: absolute;
@@ -1045,7 +1067,7 @@
 .reward-sparkles { display: flex; flex-direction: column; align-items: center; color: var(--ink); font-size: 40px; line-height: 1.2; }
 .reward-card.with-sparkles .reward-bag { width: 88px; height: 88px; }
 .reward-sparkle { width: 96px; height: 96px; }
-.reward-home { position: absolute; right: 36px; bottom: 36px; }
+.reward-home { position: absolute; right: 36px; bottom: 36px; display: flex; gap: 24px; }
 
 .activity-entrance > .activity-kitten { display: none; }
 .activity-entrance:not(.activity-spell) .activity-work { left: 110px; right: 110px; height: 430px; }
@@ -1126,6 +1148,12 @@
 .assess-item.assess-phrase { font-size: 60px; }
 .assess-summary.mix { columns: 1; }
 .choice-row.assess-pick.words { gap: 28px; }
+.choice-row.assess-pick.words .tile { font-size: min(96px, calc(204px / (var(--chars, 3) * 0.78))); }
+.stage[data-spacing="wide"] .choice-row.assess-pick.words .tile { font-size: min(96px, calc(204px / (var(--chars, 3) * 0.82))); }
+.activity-work:has(> .choice-row.assess-pick.words.stack) { flex-direction: row; gap: 36px; }
+.choice-row.assess-pick.words.stack { flex-direction: column; align-items: stretch; gap: 16px; }
+.choice-row.assess-pick.words.stack .tile { font-size: min(96px, calc(580px / (var(--chars) * 0.70))); }
+.stage[data-spacing="wide"] .choice-row.assess-pick.words.stack .tile { font-size: min(96px, calc(580px / (var(--chars) * 0.75))); }
 .entrance-kitten { width: 210px; height: 210px; animation: kitten-join 1.4s ease-out both; }
 @keyframes kitten-join {
   0% { transform: translateX(460px); opacity: 0; }
@@ -1255,6 +1283,7 @@
 .visit-step:active { transform: translateY(5px); box-shadow: 0 3px 0 var(--shadow); }
 .visit-step:disabled { opacity: 0.35; cursor: default; }
 .visit-step:disabled:active { transform: none; box-shadow: 0 8px 0 var(--shadow); }
+.visit-step { overflow: hidden; }
 .visit-back { left: 44px; }
 .visit-next { right: 44px; }
 .visit-arrow {
@@ -1526,6 +1555,8 @@
   box-shadow: 0 8px 0 var(--shadow);
   transform: rotate(-2deg);
 }
+.colorin-blank:has(> .colorin-empty-text) { display: flex; align-items: center; justify-content: center; padding: 24px 36px; }
+.colorin-empty-text { margin: 0; font-size: max(34px, var(--min-text, 0px)); line-height: 1.35; text-align: center; }
 .colorin-empty-kitten { position: absolute; left: 530px; top: 460px; width: 220px; height: 220px; }
 .colorin-empty-kitten > .art-layers { width: 220px; height: 220px; }
 .colorin-empty-bubble { position: absolute; left: 170px; top: -60px; }
@@ -1555,3 +1586,55 @@
   text-align: center;
 }
 @keyframes update-note-in { from { opacity: 0; } to { opacity: 1; } }
+
+.home-button::after, .pass-button::after, .hub-grownup::after, .hub-frontdoor::after, .break-skip::after,
+.chapter-tile::after, .chapter-title-sound::after, .pencil-dot::after, .copilot-toggle-choice::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, var(--hit, 0px));
+  height: max(100%, var(--hit, 0px));
+  transform: translate(-50%, -50%);
+}
+.home-button::after, .pass-button::after { top: -4px; transform: translateX(-50%); }
+.hub-grownup::after, .hub-frontdoor::after, .break-skip::after { top: auto; bottom: -4px; transform: translateX(-50%); }
+.chapter-title-sound, .copilot-toggle-choice { position: relative; }
+.speaker-button, .mute-button { --at: max(96px, var(--hit, 0px)); width: var(--at); height: var(--at); }
+.speaker-button { margin: calc((96px - var(--at)) / 2); }
+.mute-button { margin-top: calc((96px - var(--at)) / 2); }
+.speaker-button::after { inset: min(calc((var(--at) - 120px) / 2), 0px); }
+.mute-button::after { inset: min(calc((var(--at) - 120px) / 2), 0px) min(calc((var(--at) - 120px) / 2), 0px) min(calc((var(--at) - 120px) / 2), 0px) 0; }
+.stage:has(.start) .mute-button,
+.stage:has(.colorin) .mute-button,
+.stage:has(.page-big) .mute-button,
+.stage:has(.hub) .speaker-button:not([hidden]) ~ .mute-button,
+.stage[data-spacing="wide"]:has(.activity-entrance.activity-passage) .mute-button { margin: 0 0 0 calc((96px - var(--at)) / 2); }
+.stage:has(.start) .mute-button::after,
+.stage:has(.colorin) .mute-button::after,
+.stage:has(.page-big) .mute-button::after,
+.stage:has(.hub) .speaker-button:not([hidden]) ~ .mute-button::after,
+.stage[data-spacing="wide"]:has(.activity-entrance.activity-passage) .mute-button::after { inset: 0 min(calc((var(--at) - 120px) / 2), 0px) min(calc((var(--at) - 120px) / 2), 0px); }
+.start-picker { left: max(136px, calc(76px + max(96px, var(--hit, 0px)) / 2)); }
+.colorin-tools { top: max(236px, calc(140px + max(96px, var(--hit, 0px)))); }
+.colorin-crayon { width: max(54px, var(--hit, 0px)); }
+.colorin-tray:not(.two-rows) .colorin-crayon .colorin-crayon-art { left: calc((100% - 42px) / 2); }
+.colorin-tray:not(.two-rows) { max-width: calc(100% - 184px); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.colorin-tray:not(.two-rows) .colorin-eraser { width: max(96px, var(--hit, 0px)); position: sticky; right: 0; z-index: 1; background: var(--paper); }
+.colorin-tray:not(.two-rows) .colorin-eraser[aria-pressed="true"] { background: var(--glow); }
+.chapter-title { margin-bottom: max(8px, calc(var(--hit, 0px) - 75px)); }
+.copilot-toggle-choice { min-width: max(88px, var(--hit, 0px)); }
+.copilot-choice { min-height: max(84px, var(--hit, 0px)); }
+.copilot-rule { width: max(56px, var(--hit, 0px)); height: max(56px, var(--hit, 0px)); }
+.copilot-title, .tip-box[data-tip^="copilot.turn"] { margin-right: calc(max(56px, var(--hit, 0px)) + 16px); }
+.copilot-undo { right: calc(max(56px, var(--hit, 0px)) + 32px); height: max(56px, var(--hit, 0px)); }
+.copilot-banner:has(> .copilot-undo:not([hidden])) > .copilot-title,
+.copilot-banner:has(> .copilot-undo:not([hidden])) .tip-box[data-tip^="copilot.turn"] { margin-right: calc(max(56px, var(--hit, 0px)) + 184px); }
+.pencil-paper { height: max(56px, var(--hit, 0px)); }
+.copilot-tips > .tip-box ~ .tip-box { display: none; }
+.tip-box { min-height: var(--hit, 0px); font-size: max(20px, var(--min-text, 0px)); }
+.tip-close { align-self: stretch; width: max(40px, var(--hit, 0px)); height: auto; min-height: 40px; }
+.parts-bar-label { font-size: max(18px, var(--min-text, 0px)); }
+.lesson-bar { height: max(26px, calc(var(--min-text, 0px) + 6px)); }
+.lesson-bar-label { font-size: max(20px, var(--min-text, 0px)); }
+.session-path .path-stones { top: calc(max(26px, calc(var(--min-text, 0px) + 6px)) + 12px); }

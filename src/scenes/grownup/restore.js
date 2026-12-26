@@ -1,10 +1,11 @@
 import { h } from '../../core/dom.js';
 import { createLock } from '../../core/lock.js';
+import { nativePlatform } from '../../core/platform.js';
 import { checkBackup, exportBackup, importBackup, previewBackup } from '../../profile/backup.js';
 import { childWords } from '../../ui/child-words.js';
 import { readSaved } from '../../profile/saved.js';
-import { MAX_STUDENTS, SAFETY_COPY_KEY } from '../../profile/students.js';
-import { switchStudent } from '../../profile/switch-student.js';
+import { MAX_STUDENTS, SAFETY_COPY_KEY, clearLeftovers, openStudentStore, removeStudent } from '../../profile/students.js';
+import { saveOrKeep, switchStudent } from '../../profile/switch-student.js';
 import { askGrownUp } from './gate.js';
 
 const MS_PER_DAY = 86400000;
@@ -34,6 +35,8 @@ export const NO_PIN_MESSAGE = "That backup was made before setup was finished, s
 
 export const DEVICE_RESTORED = 'Backup restored. Every student on this device, the settings and the recordings are the ones from the file. The grown-up PIN is now the one from the backup, so use that PIN from now on.';
 
+export const DEVICE_RESTORED_KEPT_PIN = 'Backup restored. Every student on this device and the recordings are the ones from the file. The grown-up PIN stays the one you use now.';
+
 export const RESTORED_KEPT_PIN = "Backup restored. Your child's progress and the recordings from the file are back. The grown-up PIN stays the one you use now.";
 
 export const deviceQuestion = (name, students) => `Restore "${name}"? It holds everything from a device (${students === 1 ? 'one student' : `${students} students`}). It replaces every student on this device, the settings (including the grown-up PIN) and the recordings with the ones in the file.`;
@@ -54,18 +57,42 @@ export async function restoreTargets(ctx, { kind, hasProgress }) {
   return targets;
 }
 
-export async function restoreInto(ctx, target, text) {
-  if (target.how === 'device') return importBackup(ctx.store.base ?? ctx.store, text);
-  if (target.how === 'add') {
-    const back = ctx.store.student;
-    await switchStudent(ctx, () => { ctx.store.startNew(); });
-    const result = await importBackup(ctx.store, text, { keepPin: true });
-    if (result.ok && ctx.store.registered()) return result;
-    await switchStudent(ctx, () => ctx.store.use(back));
-    return result.ok ? { ok: false, reason: 'That backup has no progress in it, so no student was added.' } : result;
+async function addStudent(ctx, text) {
+  const { base } = ctx.store;
+  const added = await openStudentStore(base, { day: () => (Number.isFinite(ctx.day) ? ctx.day : null) });
+  added.startNew();
+  await clearLeftovers(added);
+  const result = await importBackup(added, text, { keepPin: true });
+  if (result.ok && added.registered()) {
+    const playing = ctx.store.student;
+    const next = await ctx.store.prepare();
+    next.apply();
+    ctx.store.use(playing);
+    await switchStudent(ctx, () => ctx.store.use(added.student));
+    return result;
   }
-  if (target.id !== null && target.id !== ctx.store.student) await switchStudent(ctx, () => ctx.store.use(target.id));
-  return importBackup(ctx.store, text, { keepPin: target.keepPin });
+  try {
+    if (added.registered()) await removeStudent(base, added.student);
+    else await clearLeftovers(added);
+  } catch (err) { console.warn('What a backup left could not be cleared; the next new student clears it', err); }
+  return result.ok ? { ok: false, reason: 'That backup has no progress in it, so no student was added.' } : result;
+}
+
+export async function restoreInto(ctx, target, text) {
+  if (target.how === 'add') return addStudent(ctx, text);
+  const whole = target.how === 'device';
+  const store = ctx.store;
+  if (!whole && target.id !== null && target.id !== store.student) await switchStudent(ctx, () => store.use(target.id));
+  const hold = ctx.holdSaves ?? (( run) => run());
+  return hold(async () => {
+    const result = await importBackup(whole ? store.base ?? store : store, text, { keepPin: !whole && target.keepPin });
+    if (!result.ok) return result;
+    const next = whole ? await store.prepare?.() : undefined;
+    const { settings, profile, states, today } = await (next ? readSaved(store.base, next.student) : readSaved(store));
+    next?.apply();
+    Object.assign(ctx, { settings, profile, states, today, pages: null });
+    return result;
+  });
 }
 
 export async function keepSafetyCopy(ctx) {
@@ -105,15 +132,8 @@ export async function applyRestore(ctx, target, text, { safety = true } = {}) {
   }
   const result = await restoreInto(ctx, target, text);
   if (!result.ok) return result;
-  if (target.how === 'device') await ctx.store.reload?.();
-  const saved = await readSaved(ctx.store);
-  ctx.settings = saved.settings;
-  ctx.profile = saved.profile;
-  ctx.states = saved.states;
-  ctx.today = saved.today;
-  ctx.pages = null;
   await ctx.audio.reloadOverrides();
-  await ctx.save();
+  await saveOrKeep(ctx);
   return { ok: true, kept };
 }
 
@@ -141,7 +161,8 @@ export function restoreControls(ctx, { needsPin = false, onRestored, onOpen, lab
   const confirmBox = h('div', { class: 'gu-confirm', hidden: true });
   let picked = null;
 
-  const input = (h('input', { type: 'file', class: 'gu-file', hidden: true,
+  const ios = (ctx.platform ?? nativePlatform()) === 'ios';
+  const input = (h('input', { type: 'file', class: 'gu-file', hidden: true, ...(ios ? { accept: 'application/json,.json' } : {}),
     onChange: () => { pick(input.files?.[0] ?? null).catch((err) => console.error('The backup file could not be checked', err)); } }));
 
   const pick = (file) => lock.run(async () => {
@@ -161,7 +182,7 @@ export function restoreControls(ctx, { needsPin = false, onRestored, onOpen, lab
     const checked = checkBackup(text);
     if (!checked.ok) { message.textContent = checked.reason; return; }
     if (needsPin && !checked.hasPin) { message.textContent = NO_PIN_MESSAGE; return; }
-    picked = { name: file.name, text };
+    picked = { name: file.name, text, hasPin: checked.hasPin };
     const preview = previewBackup(text);
     const one = checked.kind !== 'device' && preview?.students.length === 1 ? preview.students[0] : null;
     const targets = sameStudentFirst(await restoreTargets(ctx, checked), one?.name ?? '');
@@ -178,7 +199,7 @@ export function restoreControls(ctx, { needsPin = false, onRestored, onOpen, lab
       h('div', { class: 'gu-row gu-wrap' },
         targets.map((target, i) => h('button', { type: 'button', class: ['gu-button', i === 0 && 'gu-primary'], 'data-restore': target.how,
           onClick: () => { restore(target); } }, target.label)),
-        h('button', { type: 'button', class: 'gu-button', onClick: () => { picked = null; close(); } }, 'Cancel')),
+        h('button', { type: 'button', class: 'gu-button', 'data-back': 'close', onClick: () => { picked = null; close(); } }, 'Cancel')),
     ].filter((node) => node !== null));
     confirmBox.hidden = false;
     onOpen?.(true);
@@ -193,7 +214,8 @@ export function restoreControls(ctx, { needsPin = false, onRestored, onOpen, lab
     close();
     const result = await applyRestore(ctx, target, file.text, { safety: !needsPin });
     if (!result.ok) { message.textContent = result.reason; return; }
-    const done = target.how === 'device' ? DEVICE_RESTORED : target.keepPin ? cw(RESTORED_KEPT_PIN) : cw(RESTORED_MESSAGE);
+    const keptPin = target.keepPin || !file.hasPin;
+    const done = target.how === 'device' ? (keptPin ? DEVICE_RESTORED_KEPT_PIN : DEVICE_RESTORED) : keptPin ? cw(RESTORED_KEPT_PIN) : cw(RESTORED_MESSAGE);
     message.textContent = result.kept ? `${done} ${SAFETY_KEPT}` : done;
     onRestored?.();
   }).catch((err) => {

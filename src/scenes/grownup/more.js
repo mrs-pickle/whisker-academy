@@ -11,6 +11,8 @@ export const MORE_ROWS = Object.freeze([
   ['settings', 'Settings', 'Session length, sound, breaks, reading comfort, names and PIN.'],
   ['tips', 'Help', 'Ways to help at home, privacy and credits.'],
   ['purchases', 'Purchases', 'Unlock the full game, or restore a purchase.'],
+  ['privacy', 'Privacy', 'What the app keeps, and where it keeps it.'],
+  ['credits', 'Credits', 'The free software and voices the game uses, with their licences.'],
   ['soundcheck', 'Narrator clips', "For checking the narrator's recordings."],
 ].map((row) => Object.freeze(row)));
 

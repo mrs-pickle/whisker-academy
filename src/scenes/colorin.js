@@ -3,10 +3,14 @@ import { createArrivalGuard, createLock } from '../core/lock.js';
 import { composePage } from '../engine/page-recipe.js';
 import { pageBlobId, pageFillKey, pagesNow, storyFillKey } from '../profile/pages.js';
 import { newProfile } from '../profile/profile.js';
-import { artUrl, bigButton, holdToActivate, kittenBubble, layeredArt } from '../ui/components.js';
+import { artUrl, bigButton, kittenBubble, layeredArt } from '../ui/components.js';
+import { grownUpPress, usesSumGate } from '../ui/adult-gate.js';
+import { backMark } from '../ui/back.js';
+import { FLAVOUR } from '../core/flavour.js';
 import { ERASE_COLOR, cleanOps, fillAt, fillMask, lineMask, paintOf, regionSeeds, replayFills } from '../ui/floodfill.js';
 import { pageUrl } from '../ui/page-parts.js';
-import { notePrinted, printOptions, printPages } from '../ui/print-pages.js';
+import { MAX_PIXELS, MAX_SIDE, tooBigToOpen, tooBigToShow } from '../ui/prepare-image.js';
+import { canPrint, notePrinted, printOptions, printPages } from '../ui/print-pages.js';
 import { castArt } from '../ui/story-stage.js';
 
 
@@ -14,6 +18,32 @@ export const COLORIN_LINES = Object.freeze({ pick: 'colorin.pick', start: 'color
 
 const STARTER_CRAYONS = Object.freeze(newProfile().unlocked.crayons.map((c) => c.toLowerCase()));
 const OWN_ART = Object.freeze(STARTER_CRAYONS.slice(0, 8));
+
+export const CRAYON_NAMES = Object.freeze({
+  '#e63946': 'red', '#f4a261': 'orange', '#f6d55c': 'yellow', '#6bbf59': 'green', '#4a90d9': 'blue', '#9b6bcc': 'purple',
+  '#f28fb5': 'pink', '#8d5b3e': 'brown', '#87ceeb': 'light blue', '#b5e48c': 'light green', '#2e7d32': 'dark green',
+  '#ffdab9': 'peach', '#c8b6ff': 'lavender', '#9e9e9e': 'gray', '#333333': 'black', '#2a9d8f': 'teal',
+  '#00b4d8': 'sky blue', '#ff006e': 'hot pink', '#e0ac69': 'tan', '#ffd700': 'gold', '#5a3825': 'dark brown',
+  '#8338ec': 'violet', '#ff7f50': 'coral', '#c77dff': 'light purple', '#fb8500': 'bright orange', '#1d3557': 'navy blue',
+  '#ff4d6d': 'watermelon', '#98ff98': 'mint green', '#40e0d0': 'turquoise', '#6d597a': 'plum', '#ff69b4': 'bubblegum pink',
+  '#556b2f': 'olive green', '#74c69d': 'sea green', '#4b0082': 'indigo', '#ffb703': 'sunflower yellow', '#b5838d': 'dusty rose',
+  '#800020': 'burgundy', '#a0522d': 'sienna', '#e76f51': 'terracotta', '#6a8eae': 'blue gray', '#f4a7bb': 'light pink',
+  '#8ab17d': 'sage green', '#9ef01a': 'lime green', '#5e60ce': 'periwinkle', '#f2c14e': 'mustard', '#7f5539': 'cocoa',
+});
+
+export function crayonName(hex) {
+  const key = String(hex).toLowerCase();
+  if (Object.hasOwn(CRAYON_NAMES, key)) return CRAYON_NAMES[ (key)];
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(key.slice(i, i + 2), 16) / 255);
+  if (![r, g, b].every(Number.isFinite)) return 'a color';
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), light = (max + min) / 2;
+  if (max - min < 0.12) return light > 0.85 ? 'white' : light < 0.2 ? 'black' : 'gray';
+  const d = max - min;
+  const hue = (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
+  const names = [[15, 'red'], [45, 'orange'], [70, 'yellow'], [160, 'green'], [200, 'teal'], [255, 'blue'], [290, 'purple'], [335, 'pink'], [360, 'red']];
+  const name = (names.find(([upTo]) => hue < upTo) ?? names[0])[1];
+  return light > 0.75 ? `light ${name}` : light < 0.3 ? `dark ${name}` : name;
+}
 export const ERASER = 'eraser';
 const CRAYON = /^#[0-9a-f]{6}$/i;
 const FILL_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -162,13 +192,19 @@ export const ONE_ROW = 16;
 const TWO_ROW_WIDTH = 1096 - 10 - 16 - 72 - 4;
 const TWO_ROW_CRAYON = Object.freeze({ min: 50, max: 54, gap: 4 });
 
-export function crayonTray(count) {
-  if (count <= ONE_ROW) return { rows: 1 };
+export function crayonTray(count, hit = 0) {
+  if (count <= ONE_ROW || hit > TWO_ROW_CRAYON.max) return { rows: 1 };
   const { min, max, gap } = TWO_ROW_CRAYON;
   const columns = Math.ceil(count / 2);
   const width = Math.max(min, Math.min(max, Math.floor((TWO_ROW_WIDTH + gap) / columns) - gap));
   return { rows: 2, columns, width, slides: columns * (width + gap) - gap > TWO_ROW_WIDTH };
 }
+const leastHit = (el) => {
+  try {
+    const value = parseFloat(el.ownerDocument?.defaultView?.getComputedStyle?.(el).getPropertyValue('--hit') ?? '');
+    return Number.isFinite(value) ? value : 0;
+  } catch { return 0; }
+};
 const CARD = Object.freeze({ width: 280, height: 175 });
 
 
@@ -313,8 +349,13 @@ async function loadFamilyPicture(ctx, meta) {
     readFills(ctx.store, fillsKeyFamily(meta.id)),
   ]);
   if (!(blob instanceof Blob)) throw new Error(`The picture of ${meta.id} is not saved`);
+  if (await tooBigToOpen(blob)) throw new Error(`The picture of ${meta.id} is too big to open`);
   const bitmap = await globalThis.createImageBitmap(blob);
   const { width, height } = bitmap;
+  if (!(width <= MAX_SIDE && height <= MAX_SIDE && width * height <= MAX_PIXELS)) {
+    bitmap.close();
+    throw new Error(`The picture of ${meta.id} is too big to open`);
+  }
   const lines = canvasOf(width, height);
   const g = context2d(lines, { willReadFrequently: true });
   g.fillStyle = '#fff';
@@ -362,11 +403,14 @@ function crayonPicture(hex) {
 
 const eraserPicture = () => h('span', { class: 'colorin-eraser-art', 'aria-hidden': 'true' });
 
-function printButton(onHeld) {
-  const button = h('button', { type: 'button', class: 'colorin-print', 'aria-label': 'Print this page: grown-ups, hold for 3 seconds' },
+function printButton(onHeld, ctx) {
+  const flavour = ctx?.flavour ?? FLAVOUR;
+  if (!canPrint({ flavour })) return { button: null, cancel: () => {} };
+  const sum = usesSumGate(flavour);
+  const button = h('button', { type: 'button', class: 'colorin-print', 'aria-label': sum ? 'Print this page (for grown-ups)' : 'Print this page: grown-ups, hold for 3 seconds' },
     h('span', { class: 'colorin-print-fill', 'aria-hidden': 'true' }),
-    h('span', { class: 'colorin-print-label' }, 'Hold to print'));
-  return { button, ...holdToActivate(button, onHeld) };
+    h('span', { class: 'colorin-print-label' }, sum ? 'Print' : 'Hold to print'));
+  return { button, ...grownUpPress(button, onHeld, { ctx, flavour }) };
 }
 
 const STORY_PAGE = Object.freeze({ w: 1280, h: 800 });
@@ -416,8 +460,9 @@ function pagesIcon(room, page) {
     }).catch(( err) => console.error(`The picture of ${page.id} could not be drawn`, err));
     return img;
   }
-  Promise.resolve(room.ctx.store.getBlob(pageBlobId(page.id))).then(( blob) => {
+  Promise.resolve(room.ctx.store.getBlob(pageBlobId(page.id))).then(async ( blob) => {
     if (!room.live() || !(blob instanceof Blob)) return;
+    if ((await tooBigToShow(blob)) || !room.live()) return;
     const url = URL.createObjectURL(blob);
     room.onExit(() => URL.revokeObjectURL(url));
     img.src = url;
@@ -425,7 +470,7 @@ function pagesIcon(room, page) {
   return img;
 }
 
-const backButton = (room) => bigButton({ label: 'Back', icon: 'ui/door-button', onClick: () => room.go('hub') });
+const backButton = (room) => backMark(bigButton({ label: 'Back', icon: 'ui/door-button', onClick: () => room.go('hub') }), 'leave');
 
 const CLICK_REACH = 10;
 
@@ -537,7 +582,7 @@ function showPage(room, page, others) {
     button.classList.add('pop');
   };
   for (const hex of colors) {
-    const button = h('button', { type: 'button', class: 'colorin-crayon', 'aria-label': `Crayon ${hex}`, 'aria-pressed': String(hex === crayon),
+    const button = h('button', { type: 'button', class: 'colorin-crayon', 'aria-label': `${crayonName(hex)} crayon`, 'aria-pressed': String(hex === crayon),
       'data-color': hex, onClick: () => pick(hex, button) }, crayonPicture(hex));
     crayons.push(button);
   }
@@ -552,10 +597,10 @@ function showPage(room, page, others) {
     const shown = view;
     if (!shown) return;
     printing.run(() => printShown(room, page, shown)).catch((err) => console.error(`The page ${page.id} could not be printed`, err));
-  });
+  }, room.ctx);
   room.onExit(print.cancel);
 
-  const layout = crayonTray(colors.length);
+  const layout = crayonTray(colors.length, leastHit(room.root));
   const tray = h('div', { class: ['colorin-tray', layout.rows === 2 && 'two-rows'], role: 'group', 'aria-label': 'Crayons',
     style: layout.rows === 2 ? { '--cols': String(layout.columns), '--crayon-w': `${layout.width}px` } : {} }, crayons);
   if (layout.rows === 2 && layout.slides) {
@@ -568,7 +613,7 @@ function showPage(room, page, others) {
   root.append(
     h('div', { class: 'colorin-tools' },
       undo,
-      toolButton({ label: 'Pages', icon: pagesIcon(room, others[0] ?? page), onClick: () => room.go('colorin') }),
+      backMark(toolButton({ label: 'Pages', icon: pagesIcon(room, others[0] ?? page), onClick: () => room.go('colorin') }), 'up'),
       toolButton({ label: 'Back', icon: h('img', { src: artUrl('ui/door-button'), alt: '', draggable: 'false' }), onClick: () => room.go('hub') }),
       print.button),
     sheet,
@@ -628,10 +673,11 @@ function showGallery(room, pages) {
 
 function showEmpty(room) {
   const { ctx, root } = room;
+  const words = ctx.content?.voice?.[COLORIN_LINES.empty]?.text;
   const bubble = h('div', { class: 'colorin-empty-bubble' }, kittenBubble({ lineId: COLORIN_LINES.empty }));
   root.append(
     h('div', { class: 'colorin-empty' },
-      h('div', { class: 'colorin-blank', 'aria-hidden': 'true' }),
+      h('div', { class: 'colorin-blank' }, typeof words === 'string' ? h('p', { class: 'colorin-empty-text' }, words) : null),
       h('div', { class: 'colorin-empty-kitten' }, layeredArt(castArt('kitten', ctx.profile?.look, 'sit')), bubble)),
     h('div', { class: 'colorin-leave' }, backButton(room)));
   ctx.say(COLORIN_LINES.empty).then(() => bubble.remove());

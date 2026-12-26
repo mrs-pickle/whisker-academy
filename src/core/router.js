@@ -70,7 +70,8 @@ export function createRouter(stageEl, ctx, { load = (name) => import(scenePath(n
 const BOOT_FLAGS = new Set(['debug', 'store', 'day', 'sw']);
 export const LOCAL_HOSTS = Object.freeze(new Set(['localhost', '127.0.0.1', '[::1]']));
 
-export function parseLaunch(search, hostname = 'localhost') {
+export function parseLaunch(search, hostname = 'localhost', { native = false } = {}) {
+  if (native) return { scene: null, params: {}, store: 'native', dayOffset: 0 };
   const query = new URLSearchParams(search);
   const params = {};
   for (const [key, value] of query) if (!BOOT_FLAGS.has(key)) params[key] = value;

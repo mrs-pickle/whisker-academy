@@ -1,7 +1,9 @@
 import { h } from '../core/dom.js';
+import { BRAND } from '../core/brand.js';
+import { pointerUnlocked } from '../core/entitlement.js';
 import { createArrivalGuard, createLock } from '../core/lock.js';
 import { isExtraPractice } from '../profile/profile.js';
-import { artUrl, bigButton, kittenBubble, layeredArt } from '../ui/components.js';
+import { artUrl, bigButton, kittenBubble, layeredArt, lineWords } from '../ui/components.js';
 import { pagesWon } from '../engine/story-place.js';
 import { castArt } from '../ui/story-stage.js';
 import { dressUpButton } from './dressup.js';
@@ -25,6 +27,16 @@ export const adventureScene = (profile) => (profile?.baseline != null ? 'session
   : profile?.levelPending === true ? 'level' : profile?.assessFirst === true ? 'assessment' : 'entrance');
 
 export const LEVEL_GATE = Object.freeze(['grownup/gate', Object.freeze({ next: 'level' })]);
+
+export function adventureFor(ctx) {
+  const scene = adventureScene(ctx.profile);
+  return scene === 'session' && !pointerUnlocked(ctx) ? ['grownup/gate', { next: 'purchases' }] : [scene];
+}
+
+export function hubTitle(ctx) {
+  const brand = ctx?.brand ?? BRAND;
+  return h('h1', { class: 'hub-title' }, brand.hubTitle, brand.hubSubtitle ? h('span', { class: 'hub-subtitle' }, brand.hubSubtitle) : null);
+}
 
 export function mount(el, ctx, params = {}) {
   const lock = createLock();
@@ -72,7 +84,7 @@ export function mount(el, ctx, params = {}) {
     const onward = () => {
       if (pendingGifts(ctx.profile, ctx.content?.rewards ?? []).length > 0) offerGift();
       else if (adventureScene(ctx.profile) === 'level') go(LEVEL_GATE[0], { ...LEVEL_GATE[1] });
-      else go(adventureScene(ctx.profile));
+      else go(...adventureFor(ctx));
     };
     if (ctx.dayEnding) lock.run(() => ctx.dayEnding).then(onward).catch((err) => console.warn('The menu could not go on to the adventure', err));
     else onward();
@@ -82,7 +94,7 @@ export function mount(el, ctx, params = {}) {
     return () => {};
   }
   const day = ctx.day;
-  const bubble = cold || params.from === 'reward' ? null : kittenBubble({ lineId: 'hub.hello' });
+  const bubble = cold || params.from === 'reward' ? null : kittenBubble({ lineId: 'hub.hello', caption: lineWords(ctx, 'hub.hello') });
   const name = typeof ctx.profile.princessName === 'string' ? ctx.profile.princessName.trim() : '';
 
   const chaptersButton = bigButton({ label: 'Chapters', icon: 'ui/book', onClick: opens('chapters') });
@@ -101,7 +113,7 @@ export function mount(el, ctx, params = {}) {
 
   el.append(h('div', { class: 'hub', onClick: ( event) => { spent(event); } },
     h('img', { class: 'scene-bg', src: artUrl('bg/hub'), alt: '' }),
-    h('h1', { class: 'hub-title' }, "Meadowlark's World", h('span', { class: 'hub-subtitle' }, 'Whisker Academy')),
+    hubTitle(ctx),
     h('div', { class: 'hub-kitten' }, layeredArt(castArt('kitten', ctx.profile.look, 'sit')), bubble ? h('div', { class: 'hub-bubble' }, bubble) : null),
     name ? h('div', { class: 'hub-name' }, name) : null,
     h('button', { type: 'button', class: 'hub-path', tabindex: '-1', 'aria-hidden': 'true', onClick: play }),

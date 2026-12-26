@@ -3,6 +3,8 @@ import { createLock } from '../../core/lock.js';
 import { childWords } from '../../ui/child-words.js';
 import { cornerFrame, hasSoundCheck } from './gate.js';
 import { markingSection, skillLayout } from './skill.js';
+import { deviceWords } from '../../core/wording.js';
+const DX = deviceWords();
 
 
 const KEYWORD_MAX = 20;
@@ -41,8 +43,9 @@ export function mount(el, ctx, params = {}) {
       status.textContent = `Saved ${g}.`;
     } catch (err) {
       console.error('The deck could not be saved', err);
-      status.textContent = "Saving didn't work in this browser window.";
+      status.textContent = DX("Saving didn't work in this browser window.");
     }
+    drawCounts();
   };
 
   const row = (card) => {
@@ -89,16 +92,30 @@ export function mount(el, ctx, params = {}) {
   } }, `Show all ${ctx.profile.deck.length}`);
   deck.replaceChildren(...learning.map(row));
   const marked = ctx.profile.deck.filter(( c) => c.status === 'mastered').length;
-  body.append(
-    ...skillLayout(ctx, 'sounds'),
-    markingSection(cw('Mark the sounds your child knows'), marked,
-      status,
-      h('p', { class: 'gu-hint' }, `Still learning: ${learning.length}`),
-      deck,
-      learning.length === ctx.profile.deck.length ? null : showAll,
-      h('details', { class: 'gu-fold gu-keywords' },
-        h('summary', {}, 'Change key words'),
-        h('p', { class: 'gu-help' }, 'Optional. Used only when sound cards are said with letter name, key word, sound.'),
-        h('div', { class: 'gu-deck' }, ctx.profile.deck.map(keywordRow)))));
+  const stillLearning = h('p', { class: 'gu-hint gu-still-learning' }, `Still learning: ${learning.length}`);
+  let layout = skillLayout(ctx, 'sounds');
+  const drawCounts = () => {
+    const deckNow = (ctx.profile.deck);
+    const markedNow = deckNow.filter((c) => c.status === 'mastered').length;
+    const markedLine = section.querySelector('.gu-marked');
+    if (markedLine) markedLine.textContent = `Marked by hand: ${markedNow}`;
+    stillLearning.textContent = `Still learning: ${deckNow.length - markedNow}`;
+    const fresh = skillLayout(ctx, 'sounds');
+    if (layout[0]?.parentNode) {
+      layout[0].before(...fresh);
+      for (const node of layout) node.remove();
+      layout = fresh;
+    }
+  };
+  const section = markingSection(cw('Mark the sounds your child knows'), marked,
+    status,
+    stillLearning,
+    deck,
+    learning.length === ctx.profile.deck.length ? null : showAll,
+    h('details', { class: 'gu-fold gu-keywords' },
+      h('summary', {}, 'Change key words'),
+      h('p', { class: 'gu-help' }, 'Optional. Used only when sound cards are said with letter name, key word, sound.'),
+      h('div', { class: 'gu-deck' }, ctx.profile.deck.map(keywordRow))));
+  body.append(...layout, section);
   return () => {};
 }

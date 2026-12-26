@@ -1,6 +1,7 @@
 import { h } from '../core/dom.js';
 import { phonemeCodes } from '../curriculum/phonemes.js';
 import { bigButton } from '../ui/components.js';
+import { now, secondClick } from './cards.js';
 import { writingPad } from './pencil.js';
 
 
@@ -33,7 +34,7 @@ export async function writeIt(view, word) {
   view.root.append(notNow);
   try {
     const step = ( p) => Promise.race([p, over]);
-    const tapped = await step(tapSounds(view, word));
+    const tapped = await step(tapSounds(view, word, over));
     if (tapped !== true || !view.live()) return 'skipped';
     const writing = await step(writeWord(view, word));
     if (!writing || writing === 'skipped' || !view.live()) return 'skipped';
@@ -45,7 +46,8 @@ export async function writeIt(view, word) {
   }
 }
 
-function tapSounds(view, word) {
+function tapSounds(view, word, over) {
+  const left = (p) => Promise.race([over.then(() => true), p.then(() => false)]);
   return new Promise((resolve) => {
     const voiced = word.segs.map((seg) => soundOf(seg).length > 0);
     let next = voiced.indexOf(true);
@@ -56,11 +58,11 @@ function tapSounds(view, word) {
         boxes[i].classList.remove('next');
         next = voiced.indexOf(true, i + 1);
         if (next >= 0) boxes[next].classList.add('next');
-        await view.play(soundOf(seg));
+        if (await left(view.play(soundOf(seg)))) return;
         if (next < 0) {
           for (const [j, b] of boxes.entries()) if (!voiced[j]) b.classList.add('tapped');
-          await view.play([`w.${word.w}`]);
-          await new Promise((r) => setTimeout(r, AFTER_WORD_MS));
+          if (await left(view.play([`w.${word.w}`]))) return;
+          if (await left(new Promise((r) => setTimeout(r, AFTER_WORD_MS)))) return;
           resolve(true);
         }
       }) }, seg[0]));
@@ -86,8 +88,9 @@ function flip(view, word, { pad }) {
     const model = h('div', { class: 'write-it-model write-it-flip', lang: 'en' }, word.w);
     const mine = pad ? h('div', { class: 'write-it-mine' }, pad) : null;
     pad?.querySelector('.pencil-clear')?.remove();
-    const same = bigButton({ label: 'It matches', glyph: '✓', onClick: () => resolve('matches') });
-    const fixed = bigButton({ label: 'I fixed it', glyph: '✎', onClick: () => resolve('fixed') });
+    const shown = now();
+    const same = bigButton({ label: 'It matches', glyph: '✓', onClick: (event) => { if (!secondClick(event, shown)) resolve('matches'); } });
+    const fixed = bigButton({ label: 'I fixed it', glyph: '✎', onClick: (event) => { if (!secondClick(event, shown)) resolve('fixed'); } });
     view.show(h('div', { class: 'write-it' }, h('div', { class: 'write-it-compare' }, mine, model), h('div', { class: 'write-it-row' }, same, fixed)));
     view.prompt(['v.writeit.flip', `w.${word.w}`]);
   });

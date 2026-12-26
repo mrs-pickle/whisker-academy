@@ -94,7 +94,7 @@ export function tutorReport({ profile, states, content, settings, day }) {
     const these = sessions.filter((s) => s.day >= start && s.day <= end);
     const scored = these.filter((s) => Number.isFinite(s.accuracy));
     weeks.push({
-      from: start, to: end, sessions: these.length,
+      from: start, to: end, sessions: these.length, scored: scored.length,
       minutes: Math.round(these.reduce((n, s) => n + (Number.isFinite(s.minutes) ? s.minutes : 0), 0)),
       accuracy: scored.length > 0 ? scored.reduce((n, s) => n + s.accuracy, 0) / scored.length : null,
     });
@@ -212,11 +212,11 @@ export function reportSections(r) {
     },
     lines: [...r.checks.practice.map(practiceLine), 'Only anchor rows trend. Words never practiced: a gap means remembering, not decoding.'],
   } : { title: 'New words (monthly check)', lines: ['Not yet: the first monthly check comes 28 days after the starting check (the Entrance Quest or the Assessment).'] });
-  sections.push({
-    title: `Patterns, lessons ${PATTERNS_FROM} to ${g.taughtUpTo}`,
+  if (r.patterns.length > 0) sections.push({
+    title: `Patterns, ${patternSpan(g.taughtUpTo, ' to ')}`,
     table: { head: ['Lesson', 'Read', 'Spelled'], rows: [
       ...r.patterns.map((p) => [String(p.lesson), `${p.read}/${p.total}`, `${p.spell}/${p.total}`]),
-      ['i and e', `${r.ie.read}/${r.ie.total}`, `${r.ie.spell}/${r.ie.total}`],
+      ...(r.ie.total > 0 ? [['i and e', `${r.ie.read}/${r.ie.total}`, `${r.ie.spell}/${r.ie.total}`]] : []),
     ] },
     lines: ["Words mastered, read and spelled, of each lesson's words. \"i and e\": the words with short i or e."],
   });
@@ -266,8 +266,15 @@ export function reportCsv(r, { name = '' } = {}) {
     }
     (s.lines ?? []).forEach((line, i) => rows.push([title, String(i + 1), line]));
   }
-  const q = (v) => (/[",\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
-  return `${rows.map((row) => row.map(q).join(',')).join('\r\n')}\r\n`;
+  return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+const FORMULA_START = /^[\s\u0000-\u001f]*[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^[-+]?\d+(?:\.\d+)?%?$/;
+
+export function csvCell(value) {
+  const v = FORMULA_START.test(value) && !PLAIN_NUMBER.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v;
 }
 
 export const REPORT_NOTE = 'From in-app practice. Not a diagnosis or evaluation of a learning difference.';
@@ -342,7 +349,7 @@ export function accuracyTrend(r) {
   const scored = r.weeks.filter((w) => w.accuracy !== null);
   if (scored.length === 0) return null;
   const first = (scored[0].accuracy), last = (scored.at(-1)?.accuracy);
-  const weighted = scored.reduce((n, w) => n + (w.accuracy) * w.sessions, 0) / scored.reduce((n, w) => n + w.sessions, 0);
+  const weighted = scored.reduce((n, w) => n + (w.accuracy) * w.scored, 0) / scored.reduce((n, w) => n + w.scored, 0);
   const way = scored.length === 1 ? 'one' : last - first >= 0.05 ? 'up' : first - last >= 0.05 ? 'down' : 'steady';
   return { first, last, average: weighted, way };
 }
@@ -537,8 +544,8 @@ export function printReport(r, meta = {}) {
     ['Sound cards', r.cards.learning.length > 0 ? `Learning: ${r.cards.learning.join(', ')}` : 'Secure'],
     ...(!(r.taught.read + r.taught.spell >= FEW_MASTERED) ? [['Words mastered', 'Too early to tell: practice has just begun']] : []),
     ...(r.patterns.length > 0 && r.taught.read + r.taught.spell >= FEW_MASTERED ? [
-      [`Reading words, lessons ${PATTERNS_FROM}–${g.taughtUpTo}`, statusOf(sum(r.patterns, 'read'), sum(r.patterns, 'total'))],
-      [`Spelling words, lessons ${PATTERNS_FROM}–${g.taughtUpTo}`, statusOf(sum(r.patterns, 'spell'), sum(r.patterns, 'total'))],
+      [`Reading words, ${patternSpan(g.taughtUpTo, '–')}`, statusOf(sum(r.patterns, 'read'), sum(r.patterns, 'total'))],
+      [`Spelling words, ${patternSpan(g.taughtUpTo, '–')}`, statusOf(sum(r.patterns, 'spell'), sum(r.patterns, 'total'))],
     ] : []),
     ...(r.ie.total > 0 && r.taught.read + r.taught.spell >= FEW_MASTERED ? [['Short i and short e', statusOf(r.ie.read, r.ie.total)]] : []),
     ['Heart words', r.heart.learning.length > 0 ? `Learning: ${plural(r.heart.learning.length, 'word')}` : r.heart.known > 0 ? 'Secure' : 'Not yet practiced'],
@@ -572,6 +579,8 @@ export function printReport(r, meta = {}) {
   };
 }
 
+
+const patternSpan = (taughtUpTo, dash) => (taughtUpTo <= PATTERNS_FROM ? `lesson ${PATTERNS_FROM}` : `lessons ${PATTERNS_FROM}${dash}${taughtUpTo}`);
 
 const sum = (list, field) => list.reduce((t, x) => t + x[field], 0);
 

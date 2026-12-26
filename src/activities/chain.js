@@ -3,7 +3,7 @@ import { h } from '../core/dom.js';
 import { isDecodable } from '../curriculum/decodable.js';
 import { tierOf } from '../curriculum/tiers.js';
 import { eligibleChains, eligibleWords, rSpellAllowed, rWordAllowed } from '../engine/session-builder.js';
-import { artUrl, kittenBubble, soundBoxes, tile } from '../ui/components.js';
+import { artUrl, kittenBubble, lineWords, soundBoxes, tile } from '../ui/components.js';
 import { bounce, createActivityView, createOnce, isKnown, knownInstant, listenDisc, now, offerPass, runRound, showNext, sparkle, typeToPick } from './cards.js';
 import { wireSlips } from './slip-moment.js';
 import { chainTray, createChainController, diffStep, protegeError } from './chain-controller.js';
@@ -267,7 +267,7 @@ async function kittenTries(view, word, mixup, once) {
   const bottom = h('div', { class: 'chain-bottom' });
   view.show(h('div', { class: 'chain-top' }, listenDisc(view, [clip])), board, bottom);
   board.replaceChildren(wordBoxes(labelsOf(mixup)));
-  const bubble = kittenBubble({ lineId: 'kitten.protege.try' });
+  const bubble = kittenBubble({ lineId: 'kitten.protege.try', caption: lineWords(view.ctx, 'kitten.protege.try') });
   bubble.classList.add('protege-bubble');
   view.root.append(bubble);
   view.think(true);

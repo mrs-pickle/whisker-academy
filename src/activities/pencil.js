@@ -70,6 +70,7 @@ export function writingPad(letter, { trace = false } = {}) {
   let stroke = null;
   let count = 0;
   const at = (event) => padPoint(event, (stroke).rect, box);
+  pad.addEventListener('touchstart', ( event) => { if (event.cancelable) event.preventDefault(); }, { passive: false });
   pad.addEventListener('pointerdown', ( event) => {
     if (stroke || (event.pointerType === 'mouse' && event.button !== 0)) return;
     event.preventDefault?.();

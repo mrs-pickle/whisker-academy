@@ -1,14 +1,17 @@
 import { h } from '../../core/dom.js';
+import { createLock } from '../../core/lock.js';
 import { TINTS } from '../../core/stage.js';
 import { LESSONS } from '../../curriculum/lessons.js';
 import { HEROES, heroOf, withHero } from '../../profile/hero.js';
 import { childWords } from '../../ui/child-words.js';
 import { MIX_IT_UP, normalizeSettings } from '../../profile/settings.js';
 import { BREAK_STYLES } from '../break.js';
-import { askGrownUp, checkPin, cornerFrame, hashPin, isValidPin } from './gate.js';
+import { askGrownUp, checkPin, cornerFrame, hashPin, isValidPin, refreshHeader } from './gate.js';
 import { cleanName, HERO_LABELS, NAME_MAX } from './setup.js';
 import { testSoundControls } from './sound.js';
 import { closeAdultGate } from '../../ui/adult-gate.js';
+import { deviceWords } from '../../core/wording.js';
+const DX = deviceWords();
 
 
 export const SETTING_HELP = Object.freeze(Object.fromEntries(Object.entries({
@@ -122,7 +125,7 @@ export function mount(el, ctx, params = {}) {
       say('Saved.');
     } catch (err) {
       console.error('Settings could not be saved', err);
-      say("Saving didn't work in this browser window.");
+      say(DX("Saving didn't work in this browser window."));
     }
   };
   const change = (key, value) => {
@@ -130,14 +133,25 @@ export function mount(el, ctx, params = {}) {
     save();
   };
 
+  const named = [];
+  const withName = (node, text) => {
+    if (node) { node.textContent = cw(text); named.push([node, text]); }
+    return node;
+  };
+  const moreNamed = (text) => {
+    const more = moreAbout(text, cw);
+    if (more && text) withName( (more.querySelector('.gu-help')), text);
+    return more;
+  };
+
   const row = (key, ...control) => h('section', { class: 'gu-setting', 'data-setting': key },
-    h('h3', { class: 'gu-setting-label' }, cw(SETTING_HELP[key].label)),
-    h('p', { class: 'gu-help' }, cw(SETTING_HELP[key].short)),
+    withName(h('h3', { class: 'gu-setting-label', id: `gu-set-${key}` }), SETTING_HELP[key].label),
+    withName(h('p', { class: 'gu-help', id: `gu-set-${key}-help` }), SETTING_HELP[key].short),
     ...control.filter((c) => c !== null && c !== false),
-    moreAbout(SETTING_HELP[key].more, cw));
+    moreNamed(SETTING_HELP[key].more));
 
   const segmented = (key) => {
-    const group = h('div', { class: 'gu-segmented', role: 'group', 'aria-label': cw(SETTING_HELP[key].label) });
+    const group = h('div', { class: 'gu-segmented', role: 'group', 'aria-labelledby': `gu-set-${key}`, 'aria-describedby': `gu-set-${key}-help` });
     const draw = () => group.replaceChildren(...CHOICES[key].map(([value, label]) => h('button', {
       type: 'button', class: 'gu-choice', 'aria-pressed': String(ctx.settings[key] === value),
       onClick: () => { change(key, value); draw(); },
@@ -150,17 +164,22 @@ export function mount(el, ctx, params = {}) {
   const pinMessage = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
   const pinField = (label, id) => h('div', { class: 'gu-field' }, h('label', { class: 'gu-label', for: id }, label),
     h('input', { class: 'gu-input', id, type: 'password', inputmode: 'numeric', maxlength: '8', autocomplete: 'off' }));
-  const pinForm = h('form', { class: 'gu-pin-form', onSubmit: async ( event) => {
+  const pinLock = createLock();
+  const pinForm = h('form', { class: 'gu-pin-form', onSubmit: ( event) => {
     event.preventDefault();
     const value = ( id) => (pinForm.querySelector(`[id="${id}"]`))?.value ?? '';
-    const problem = await checkPinChange({ current: value('gu-pin-old'), next: value('gu-pin-new'), again: value('gu-pin-new2'), hash: ctx.settings.pin, viaSum });
-    if (problem) { pinMessage.textContent = problem; return; }
-    pinMessage.textContent = '';
-    if (!(await askGrownUp(ctx))) { pinMessage.textContent = 'The PIN was not changed.'; return; }
-    ctx.settings = updateSetting(ctx.settings, 'pin', await hashPin(value('gu-pin-new')));
-    for (const input of pinForm.querySelectorAll('input')) (input).value = '';
-    pinMessage.textContent = 'The PIN is changed.';
-    save();
+    const typed = { current: value('gu-pin-old'), next: value('gu-pin-new'), again: value('gu-pin-new2') };
+    return pinLock.run(async () => {
+      const problem = await checkPinChange({ ...typed, hash: ctx.settings.pin, viaSum });
+      if (problem) { pinMessage.textContent = problem; return; }
+      pinMessage.textContent = '';
+      if (!(await askGrownUp(ctx))) { pinMessage.textContent = 'The PIN was not changed.'; return; }
+      const pin = await hashPin(typed.next);
+      ctx.settings = updateSetting(ctx.settings, 'pin', pin);
+      for (const input of pinForm.querySelectorAll('input')) (input).value = '';
+      pinMessage.textContent = 'The PIN is changed.';
+      save();
+    });
   } },
   viaSum && h('p', { class: 'gu-hint' }, "You opened the corner with the grown-up's sum, so the current PIN isn't asked for. Choose a new one."),
   h('div', { class: 'gu-row gu-wrap' }, ...(viaSum ? [] : [pinField('Current PIN', 'gu-pin-old')]), pinField('New PIN', 'gu-pin-new'), pinField('New PIN again', 'gu-pin-new2')),
@@ -181,31 +200,33 @@ export function mount(el, ctx, params = {}) {
   drawHero();
 
   const nameMessage = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
-  const nameField = (label, id, value) => h('div', { class: 'gu-field' }, h('label', { class: 'gu-label', for: id }, label),
+  const nameField = (label, id, value, named = false) => h('div', { class: 'gu-field' },
+    named ? withName(h('label', { class: 'gu-label', for: id }), label) : h('label', { class: 'gu-label', for: id }, label),
     h('input', { class: 'gu-input', id, value, maxlength: String(NAME_MAX), autocomplete: 'off' }));
   const nameForm = h('form', { class: 'gu-name-form', onSubmit: ( event) => {
     event.preventDefault();
-    const princessName = cleanName( (nameForm.querySelector('#gu-name-princess')).value);
-    const kittenName = cleanName( (nameForm.querySelector('#gu-name-kitten')).value);
+    const princessName = cleanName( (nameForm.querySelector('[id="gu-name-princess"]')).value);
+    const kittenName = cleanName( (nameForm.querySelector('[id="gu-name-kitten"]')).value);
     if (!princessName || !kittenName) { nameMessage.textContent = 'Both names are needed.'; return; }
     ctx.profile = { ...ctx.profile, princessName: princessName.slice(0, NAME_MAX), kittenName: kittenName.slice(0, NAME_MAX) };
     nameMessage.textContent = 'Names saved.';
-    save();
+    for (const [node, text] of named) node.textContent = cw(text);
+    save().then(() => refreshHeader(el, ctx));
   } },
   h('div', { class: 'gu-row gu-wrap' },
     nameField("Your child's name", 'gu-name-princess', ctx.profile.princessName ?? ''),
-    nameField(cw("The kitten's name"), 'gu-name-kitten', ctx.profile.kittenName ?? '')),
+    nameField("The kitten's name", 'gu-name-kitten', ctx.profile.kittenName ?? '', true)),
   h('button', { type: 'submit', class: 'gu-button' }, 'Save names'),
   nameMessage);
 
   const rows = {
     names: () => h('section', { class: 'gu-setting', 'data-setting': 'names' },
       h('h3', { class: 'gu-setting-label' }, 'Names and hero'),
-      h('p', { class: 'gu-help' }, cw('The names your child sees in the game, for the hero and the kitten.')),
+      withName(h('p', { class: 'gu-help' }), 'The names your child sees in the game, for the hero and the kitten.'),
       h('div', { 'data-setting': 'hero' },
         h('p', { class: 'gu-label' }, 'The hero'),
         heroChoices,
-        moreAbout(cw('The hero your child sees, and the word the narrator uses. Coloring pages already earned keep their pictures.'), cw)),
+        moreNamed('The hero your child sees, and the word the narrator uses. Coloring pages already earned keep their pictures.')),
       nameForm),
     pin: () => row('pin', pinForm),
     tipsSeen: () => row('tipsSeen', tipsAgain, tipsMessage),

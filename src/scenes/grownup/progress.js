@@ -8,6 +8,9 @@ import { childName, childWords } from '../../ui/child-words.js';
 import { isComplete } from '../../profile/profile.js';
 import { isTooFast, passageLines, passageTimer, TOO_FAST_NOTE } from '../passage-timer.js';
 import { redirectOld } from './gate.js';
+import { deviceWords } from '../../core/wording.js';
+
+const DX = deviceWords();
 
 
 const MS_PER_DAY = 86400000;
@@ -141,7 +144,7 @@ export function checksBlock(ctx) {
     retimeNote.textContent = '';
     retime.replaceChildren(
       h('div', { class: 'gu-retime-head' },
-        h('button', { type: 'button', class: 'gu-button gu-small', onClick: () => { retime.hidden = true; } }, 'Cancel'),
+        h('button', { type: 'button', class: 'gu-button gu-small', 'data-back': 'close', onClick: () => { retime.hidden = true; } }, 'Cancel'),
         h('p', { class: 'gu-hint' }, cw('Have your child read the story aloud again, and time it here. The new timing replaces the old one.'))),
       h('div', { class: 'gu-retime-page passage-page', lang: 'en' }, passageLines(passage.text).map((line) => h('p', { class: 'story-line' }, line))),
       passageTimer({ wordCount: passage.wordCount, title: cw("Time your child's reading"), finishLabel: 'Save this timing', name: childName(ctx.profile), onFinish: ({ wcpm, errors }) => {
@@ -153,7 +156,7 @@ export function checksBlock(ctx) {
         drawPassage();
         ctx.save().then(
           () => { retimeMessage.textContent = `Saved: ${wcpm} words correct per minute.`; },
-          ( err) => { console.error('The new timing could not be saved', err); retimeMessage.textContent = "Saving didn't work in this browser window."; });
+          ( err) => { console.error('The new timing could not be saved', err); retimeMessage.textContent = DX("Saving didn't work in this browser window."); });
       } }),
       retimeNote);
     retime.hidden = false;

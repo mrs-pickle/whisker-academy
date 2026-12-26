@@ -19,6 +19,9 @@ import { askGrownUp as askSum } from './grownup/gate.js';
 import { dictateWords, readPassage } from './reading-check.js';
 import { isTooFast } from './passage-timer.js';
 import { createActiveClock, libraryForTheDay, partsForTheDay } from './session.js';
+import { usesSumGate } from '../ui/adult-gate.js';
+import { isUnlocked } from './grownup/gate.js';
+import { FLAVOUR } from '../core/flavour.js';
 
 
 export const LEAVE_ASSESSMENT = "Leave the Assessment? Nothing is saved until you confirm your child's lesson at the end.";
@@ -61,7 +64,11 @@ export function mixReading(answers) {
 export const mixRecord = (answers) => answers.map((a) => ({ type: a.item.type, lesson: a.item.probe, text: a.item.text,
   ...(a.picked !== undefined ? { picked: a.picked } : {}), correct: a.correct }));
 
-export function mount(el, ctx) {
+export function mount(el, ctx, params = {}) {
+  if (usesSumGate(ctx.flavour ?? FLAVOUR) && !isUnlocked(params)) {
+    ctx.router.go('grownup/gate', { next: 'assessment' }).catch(( err) => console.error('The grown-up gate could not open', err));
+    return () => {};
+  }
   const first = ctx.profile?.baseline == null;
   const voice = first ? ASSESSMENT_VOICE.first : ASSESSMENT_VOICE.again;
   const cw = childWords(ctx);
@@ -85,7 +92,7 @@ export function mount(el, ctx) {
   };
   const stopAsking = ctx.onHome?.(( leave) => {
     if (box) return;
-    const stay = h('button', { type: 'button', class: 'gu-button gu-primary', onClick: closeBox }, 'Stay');
+    const stay = h('button', { type: 'button', class: 'gu-button gu-primary', 'data-back': 'close', onClick: closeBox }, 'Stay');
     box = h('div', { class: 'quest-leave-cover assess-leave' },
       h('div', { class: 'quest-leave', role: 'group', 'aria-label': 'Leave the Assessment' },
         h('p', { class: 'quest-leave-text' }, cw(LEAVE_ASSESSMENT)),

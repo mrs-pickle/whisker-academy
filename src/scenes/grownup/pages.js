@@ -3,16 +3,19 @@ import { createLock } from '../../core/lock.js';
 import { childWords } from '../../ui/child-words.js';
 import { PAGE_TYPES, addFamilyPages, firstWaiting, keepPages, movePage, newlyEarned, pageBlobId, pagesNow, removePage, waitingQueue } from '../../profile/pages.js';
 import { pageUrl } from '../../ui/page-parts.js';
-import { prepare } from '../../ui/prepare-image.js';
-import { notePrinted, printLibraryPages } from '../../ui/print-pages.js';
+import { prepare, tooBigToShow } from '../../ui/prepare-image.js';
+import { FLAVOUR } from '../../core/flavour.js';
+import { canPrint, notePrinted, printLibraryPages } from '../../ui/print-pages.js';
 import { redirectOld } from './gate.js';
 import { shortDate } from './progress.js';
 import { SETTING_HELP, updateSetting } from './settings.js';
+import { deviceWords } from '../../core/wording.js';
+const DX = deviceWords();
 
 
 const isEarned = (p) => Number.isFinite(p.earnedDay);
 
-const NOT_SAVED = "Saving didn't work in this browser window.";
+const NOT_SAVED = DX("Saving didn't work in this browser window.");
 
 export function listOrder(pages) {
   const waiting = pages.filter((p) => !isEarned(p)).sort((a, b) => a.order - b.order);
@@ -36,6 +39,7 @@ export function mount(el, ctx, params = {}) {
 
 export function coloringCard(ctx) {
   const body = h('div', { class: 'gu-card-body' });
+  const printing = canPrint({ flavour: ctx.flavour ?? FLAVOUR });
   const cw = childWords(ctx);
   const day = ctx.day;
   const lock = createLock();
@@ -72,7 +76,7 @@ export function coloringCard(ctx) {
           result.rejected.map((r) => h('li', {}, h('strong', {}, r.name), `: ${r.reason}`)))]));
     } catch (err) {
       console.error('The pictures could not be added', err);
-      addMessage.replaceChildren(h('p', {}, "The pictures couldn't be added in this browser window."));
+      addMessage.replaceChildren(h('p', {}, DX("The pictures couldn't be added in this browser window.")));
       await reread();
     }
     addButton.disabled = false;
@@ -94,7 +98,7 @@ export function coloringCard(ctx) {
       job = await printLibraryPages(ctx, due);
     } catch (err) {
       console.error('The pages could not be printed', err);
-      printMessage.textContent = "The pages couldn't be printed in this browser window.";
+      printMessage.textContent = DX("The pages couldn't be printed in this browser window.");
       draw();
       return;
     }
@@ -165,7 +169,7 @@ export function coloringCard(ctx) {
       saved.textContent = 'Page deleted.';
     } catch (err) {
       console.error('The page could not be deleted', err);
-      saved.textContent = "The page couldn't be deleted in this browser window.";
+      saved.textContent = DX("The page couldn't be deleted in this browser window.");
       await reread();
     }
     draw();
@@ -196,8 +200,9 @@ export function coloringCard(ctx) {
       img.src = known;
       return img;
     }
-    Promise.resolve(ctx.store.getBlob(pageBlobId(page.id))).then(( blob) => {
-      if (!live || !(blob instanceof Blob) || !pages?.some((p) => p.id === page.id)) return;
+    Promise.resolve(ctx.store.getBlob(pageBlobId(page.id))).then(async ( blob) => {
+      if (!live || !(blob instanceof Blob) || await tooBigToShow(blob)) return;
+      if (!live || !pages?.some((p) => p.id === page.id)) return;
       if (!urls.has(page.id)) urls.set(page.id, URL.createObjectURL(blob));
       img.src = (urls.get(page.id));
     }).catch(( err) => console.error(`The picture of ${page.id} could not be read`, err));
@@ -218,7 +223,7 @@ export function coloringCard(ctx) {
       h('p', {}, isEarned(page) ? cw("Delete this page? Your child's coloring of it goes too, and it can't be undone.") : "Delete this page? It can't be undone."),
       h('div', { class: 'gu-row' },
         h('button', { type: 'button', class: 'gu-button gu-primary', onClick: () => { remove(page.id); } }, 'Delete it'),
-        h('button', { type: 'button', class: 'gu-button', onClick: () => { deleting = null; draw(); } }, 'Keep it')));
+        h('button', { type: 'button', class: 'gu-button', 'data-back': 'close', onClick: () => { deleting = null; draw(); } }, 'Keep it')));
     return h('li', { class: 'gu-page', 'data-page': page.id },
       h('div', { class: 'gu-page-row' },
         thumb(page),
@@ -237,8 +242,8 @@ export function coloringCard(ctx) {
     const due = newlyEarned(pages).length;
     printAll.textContent = `Print new pages (${due})`;
     printAll.disabled = due === 0;
-    printAll.hidden = due === 0;
-    ready.textContent = due === 0 ? cw('No new pages yet. Your child earns one for each finished day.') : `${due} new page${due === 1 ? '' : 's'} ready`;
+    printAll.hidden = due === 0 || !printing;
+    ready.textContent = due === 0 ? cw('No new pages yet. Your child earns one for each finished day.') : `${due} new page${due === 1 ? '' : 's'} ready${printing ? '' : ' to color'}`;
     list.replaceChildren(...(shown.length > 0 ? shown.map((page) => row(page, queue)) : [h('li', { class: 'gu-empty' }, 'No pages yet.')]));
     for (const [id, url] of urls) {
       if (pages.some((p) => p.id === id)) continue;
@@ -254,15 +259,15 @@ export function coloringCard(ctx) {
     draw();
   }).catch((err) => {
     console.error('The coloring pages could not be read', err);
-    list.replaceChildren(h('li', { class: 'gu-empty' }, "The pages couldn't be read in this browser window, so they can't be changed here. Reload the page to try again."));
+    list.replaceChildren(h('li', { class: 'gu-empty' }, DX("The pages couldn't be read in this browser window, so they can't be changed here. Reload the page to try again.")));
   });
 
-  body.append(
+  body.append(...[
     saved,
     h('div', { class: 'gu-print-block', 'data-section': 'print' },
-      h('div', { class: 'gu-row gu-wrap gu-print-row' }, ready, printAll),
+      h('div', { class: 'gu-row gu-wrap gu-print-row' }, ready, printing ? printAll : null),
       printMessage),
-    h('p', { class: 'gu-field', 'data-section': 'strip' }, strip),
+    printing ? h('p', { class: 'gu-field', 'data-section': 'strip' }, strip) : null,
     h('details', { class: 'gu-fold', 'data-section': 'add' },
       h('summary', {}, 'Add your own pictures'),
       h('p', { class: 'gu-help' }, 'PNG, JPEG or WebP. Pick several at once; they wait their turn.'),
@@ -270,7 +275,7 @@ export function coloringCard(ctx) {
     h('details', { class: 'gu-fold', 'data-section': 'pages' },
       h('summary', {}, cw("All of your child's pages")),
       note,
-      list));
+      list)].filter((node) => node !== null));
   return { node: body, cleanup: () => {
     live = false;
     for (const url of urls.values()) URL.revokeObjectURL(url);

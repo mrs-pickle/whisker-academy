@@ -49,12 +49,33 @@ export function headerSize(b) {
   return null;
 }
 
+export function headerType(b) {
+  const at = ( i, text) => [...text].every((c, k) => b[i + k] === c.charCodeAt(0));
+  if (b.length >= 8 && b[0] === 0x89 && at(1, 'PNG')) return 'image/png';
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 12 && at(0, 'RIFF') && at(8, 'WEBP')) return 'image/webp';
+  return null;
+}
+
 async function peekSize(file) {
   try {
     return headerSize(new Uint8Array(await file.slice(0, PEEK_BYTES).arrayBuffer()));
   } catch {
     return null;
   }
+}
+
+const overSaved = ({ w, h }) => !(w <= MAX_SIDE && h <= MAX_SIDE && w * h <= MAX_PIXELS);
+
+export async function tooBigToOpen(blob) {
+  const known = await peekSize(blob);
+  return known === null || overSaved(known);
+}
+
+export async function tooBigToShow(blob) {
+  if (!(blob instanceof Blob)) return false;
+  const known = await peekSize(blob);
+  return known !== null && overSaved(known);
 }
 
 async function decodeImage(file) {

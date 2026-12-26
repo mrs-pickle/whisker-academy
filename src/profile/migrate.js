@@ -1,9 +1,9 @@
 import { exportBackup } from './backup.js';
-import { BACKUP_KEY_PREFIX, CURRENT_KEY, STUDENTS_KEY, isDeviceKey, splitSettings, studentPrefix } from './students.js';
+import { CURRENT_KEY, FIRST_STUDENT, PRE_STUDENTS_BACKUP_KEY, SAVE_VERSION_KEY, STUDENTS_KEY, isDeviceKey, splitSettings, studentPrefix } from './students.js';
 
 
-export const PRE_STUDENTS_BACKUP_KEY = `${BACKUP_KEY_PREFIX}pre-students`;
-export const FIRST_STUDENT = 's1';
+export { FIRST_STUDENT, PRE_STUDENTS_BACKUP_KEY, SAVE_VERSION_KEY };
+export const SAVE_VERSION = 2;
 const PREFIXED = /^s:s[1-9][0-9]{0,3}:/;
 
 async function removeMovedBlobs(base) {
@@ -18,7 +18,7 @@ async function removeMovedBlobs(base) {
   return removed;
 }
 
-export async function migrateToStudents(base, { day = () => null } = {}) {
+export async function migrateToStudents(base, { day = () => null, extra = [] } = {}) {
   if (await base.get(STUDENTS_KEY) !== undefined) {
     await removeMovedBlobs(base);
     return 'already';
@@ -50,9 +50,21 @@ export async function migrateToStudents(base, { day = () => null } = {}) {
     }
     entries.push([prefix + key, value], [key, undefined]);
   }
-  entries.push([STUDENTS_KEY, [{ id: FIRST_STUDENT, created: day() ?? null }]], [CURRENT_KEY, FIRST_STUDENT]);
+  entries.push([STUDENTS_KEY, [{ id: FIRST_STUDENT, created: day() ?? null }]], [CURRENT_KEY, FIRST_STUDENT], ...extra);
   await base.setMany(entries);
 
   await removeMovedBlobs(base);
   return 'moved';
+}
+
+export async function runMigrations(base, { day = () => null } = {}) {
+  const version = await base.get(SAVE_VERSION_KEY);
+  if (typeof version === 'number' && version >= SAVE_VERSION) {
+    await removeMovedBlobs(base);
+    return 'current';
+  }
+  const stamp = ([SAVE_VERSION_KEY, SAVE_VERSION]);
+  const result = await migrateToStudents(base, { day, extra: [stamp] });
+  if (result === 'already') await base.set(SAVE_VERSION_KEY, SAVE_VERSION);
+  return result;
 }

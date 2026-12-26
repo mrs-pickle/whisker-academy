@@ -80,6 +80,11 @@ img { -webkit-user-drag: none; user-select: none; }
   overflow: hidden;
   background: var(--paper);
 }
+.viewport[data-keyboard] {
+  top: var(--vv-top);
+  bottom: auto;
+  height: var(--vv-h);
+}
 
 .stage {
   position: absolute;

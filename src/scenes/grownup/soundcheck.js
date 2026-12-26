@@ -1,8 +1,11 @@
 import { h } from '../../core/dom.js';
 import { PHONEMES } from '../../curriculum/phonemes.js';
 import { FLAVOUR } from '../../core/flavour.js';
+import { isNative } from '../../core/platform.js';
 import { childWords } from '../../ui/child-words.js';
 import { cornerFrame, redirectOld } from './gate.js';
+import { deviceWords } from '../../core/wording.js';
+const DX = deviceWords();
 
 export const FLAGS_KEY = 'soundFlags';
 const MANIFEST = 'assets/audio/manifest.json';
@@ -112,8 +115,12 @@ export async function readManifest(fetchFn = (url) => globalThis.fetch(url)) {
   }
 }
 
+export function canRecord(global = globalThis, flavour = FLAVOUR) {
+  return flavour !== 'app' && !isNative(global);
+}
+
 export function mount(el, ctx, params = {}) {
-  if ((ctx.flavour ?? FLAVOUR) === 'app') return redirectOld('sound', ctx, params);
+  if (!canRecord(globalThis, ctx.flavour ?? FLAVOUR)) return redirectOld('sound', ctx, params);
   const body = cornerFrame(el, ctx, params, 'soundcheck');
   if (!body) return () => {};
 
@@ -138,7 +145,7 @@ export function mount(el, ctx, params = {}) {
       await ctx.store.putBlob(RECORDING_PREFIX + id, blob);
     } catch (err) {
       console.error(`The recording of ${id} could not be saved`, err);
-      say("The recording couldn't be saved in this browser window.");
+      say(DX("The recording couldn't be saved in this browser window."));
       return;
     }
     await ctx.audio.setOverride(id, blob);
@@ -162,7 +169,8 @@ export function mount(el, ctx, params = {}) {
   async function startRecording(id) {
     const media = globalThis.navigator?.mediaDevices;
     const Recorder = globalThis.MediaRecorder;
-    if (!media?.getUserMedia || !Recorder) { say("This browser can't record sound here."); return; }
+    if (!canRecord(globalThis, ctx.flavour ?? FLAVOUR)) return;
+    if (!media?.getUserMedia || !Recorder) { say(DX("This browser can't record sound here.")); return; }
     ctx.audio.stop();
     const rec = { id, recorder: (null), stream: (null), timer: (undefined), keep: true };
     active = rec;
@@ -174,7 +182,7 @@ export function mount(el, ctx, params = {}) {
     } catch (err) {
       console.warn('No microphone', err);
       if (active === rec) { active = null; redraw(); }
-      say("The microphone isn't available. Allow this page to use the microphone (the icon in the address bar), then try again.");
+      say(DX("The microphone isn't available. Allow this page to use the microphone (the icon in the address bar), then try again."));
       return;
     }
     if (!alive || active !== rec) { release(stream); return; }
@@ -200,7 +208,7 @@ export function mount(el, ctx, params = {}) {
       release(stream);
       active = null;
       redraw();
-      say("This browser can't record sound here.");
+      say(DX("This browser can't record sound here."));
       return;
     }
     rec.timer = setTimeout(() => { if (active === rec) stopRecording(true); }, MAX_RECORDING_MS);
@@ -213,7 +221,7 @@ export function mount(el, ctx, params = {}) {
       await ctx.store.delBlob(RECORDING_PREFIX + id);
     } catch (err) {
       console.error(`The recording of ${id} could not be deleted`, err);
-      say("The recording couldn't be deleted in this browser window.");
+      say(DX("The recording couldn't be deleted in this browser window."));
       return;
     }
     await ctx.audio.setOverride(id, null);
@@ -229,7 +237,7 @@ export function mount(el, ctx, params = {}) {
       await ctx.store.set(FLAGS_KEY, flags);
     } catch (err) {
       console.error('Flags could not be saved', err);
-      say("The flag couldn't be saved in this browser window.");
+      say(DX("The flag couldn't be saved in this browser window."));
     }
   }
 

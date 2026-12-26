@@ -4,6 +4,8 @@ import { childWords } from '../../ui/child-words.js';
 import { esc, FONT_URL, printHtml } from '../../ui/print-pages.js';
 import { cornerFrame } from './gate.js';
 import { markingSection, skillLayout } from './skill.js';
+import { deviceWords } from '../../core/wording.js';
+const DX = deviceWords();
 
 
 export const SHEET_TITLE = 'Letter practice';
@@ -24,7 +26,7 @@ export function letterSheetButton(ctx) {
     sheetStatus.textContent = `This sheet: ${ids.join(' ')}.`;
     printHtml(letterSheetDocument( (chosen))).catch((err) => {
       console.error('The letter sheet could not print', err);
-      sheetStatus.textContent = "Printing didn't work in this browser window.";
+      sheetStatus.textContent = DX("Printing didn't work in this browser window.");
     });
   };
   return h('div', { class: 'gu-letter-sheet' },
@@ -99,7 +101,7 @@ export function mount(el, ctx, params = {}) {
       status.textContent = `Saved ${id}.`;
     } catch (err) {
       console.error('The letter marks could not be saved', err);
-      status.textContent = "Saving didn't work in this browser window.";
+      status.textContent = DX("Saving didn't work in this browser window.");
     }
   };
 

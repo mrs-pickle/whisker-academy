@@ -1,6 +1,6 @@
 import { h } from '../core/dom.js';
 import { FLAVOUR } from '../core/flavour.js';
-import { nativePlugins } from '../core/platform.js';
+import { onBack } from './back.js';
 import { holdToActivate } from './components.js';
 
 const ONES = Object.freeze(['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
@@ -9,6 +9,10 @@ const TENS = Object.freeze(['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty
 
 export const TRIES_BEFORE_WAIT = 3;
 export const WAIT_MS = 10000;
+export const MAX_WAIT_MS = 5 * 60_000;
+export const GATE_STATE_KEY = 'whisker-adult-gate';
+
+export const waitAfter = (rounds) => Math.min(MAX_WAIT_MS, WAIT_MS * 2 ** Math.max(0, Math.min(rounds, 32) - 1));
 
 export function numberWords(n) {
   if (!Number.isInteger(n) || n < 0 || n > 199) throw new RangeError(`numberWords takes 0 to 199, not ${n}`);
@@ -39,7 +43,40 @@ export function isRightAnswer(typed, answer) {
 export const usesSumGate = (flavour = FLAVOUR) => flavour === 'app';
 
 let strikes = 0;
+let rounds = 0;
 let waitUntil = 0;
+
+function deviceStorage() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function loadState(storage, at) {
+  if (!storage) return;
+  try {
+    const raw = storage.getItem(GATE_STATE_KEY);
+    if (typeof raw !== 'string') return;
+    const saved = JSON.parse(raw);
+    const count = ( n) => (Number.isInteger(n) && (n) >= 0 ? (n) : 0);
+    strikes = Math.max(strikes, Math.min(count(saved?.strikes), TRIES_BEFORE_WAIT - 1));
+    rounds = Math.max(rounds, Math.min(count(saved?.rounds), 32));
+    const until = Number.isFinite(saved?.waitUntil) ? Math.min(saved.waitUntil, at + MAX_WAIT_MS) : 0;
+    waitUntil = Math.max(waitUntil, until);
+  } catch { }
+}
+
+function saveState(storage) {
+  if (!storage) return;
+  try {
+    if (strikes === 0 && rounds === 0 && waitUntil === 0) storage.removeItem(GATE_STATE_KEY);
+    else storage.setItem(GATE_STATE_KEY, JSON.stringify({ strikes, rounds, waitUntil }));
+  } catch { }
+}
+
+const waitWords = (ms) => (ms <= WAIT_MS ? 'a few seconds' : 'a little while');
 
 let showing = (null);
 
@@ -47,9 +84,10 @@ export function closeAdultGate() {
   showing?.close(false);
 }
 
-export function adultGate(ctx, { random = Math.random, root, app = nativePlugins()?.App, now = Date.now, lead } = {}) {
+export function adultGate(ctx, { random = Math.random, root, now = Date.now, lead, storage = deviceStorage() } = {}) {
   void ctx;
   if (showing) return showing.promise;
+  loadState(storage, now());
   const doc = globalThis.document;
   const host = root ?? doc.querySelector('.stage') ?? doc.body;
   let finish = () => {};
@@ -57,7 +95,6 @@ export function adultGate(ctx, { random = Math.random, root, app = nativePlugins
 
   let question = sumQuestion(random);
   let waitTimer;
-  let backHandle = null;
   let closed = false;
 
   const prompt = h('p', { class: 'adult-gate-question', id: 'adult-gate-question' }, question.text);
@@ -78,6 +115,7 @@ export function adultGate(ctx, { random = Math.random, root, app = nativePlugins
     waitTimer = setTimeout(() => {
       waitTimer = undefined;
       waitUntil = 0;
+      saveState(storage);
       if (closed) return;
       setWaiting(false);
       message.textContent = 'Try this new one.';
@@ -92,26 +130,42 @@ export function adultGate(ctx, { random = Math.random, root, app = nativePlugins
       input.focus();
       return;
     }
-    if (isRightAnswer(input.value, question.answer)) { strikes = 0; close(true); return; }
+    if (isRightAnswer(input.value, question.answer)) { strikes = 0; rounds = 0; waitUntil = 0; saveState(storage); close(true); return; }
     strikes += 1;
     question = sumQuestion(random);
     prompt.textContent = question.text;
     input.value = '';
     if (strikes >= TRIES_BEFORE_WAIT) {
       strikes = 0;
-      waitUntil = now() + WAIT_MS;
-      message.textContent = 'That isn\'t right. Please wait a few seconds, then try this new one.';
-      wait(WAIT_MS);
+      rounds += 1;
+      const ms = waitAfter(rounds);
+      waitUntil = now() + ms;
+      saveState(storage);
+      message.textContent = `That isn't right. Please wait ${waitWords(ms)}, then try this new one.`;
+      wait(ms);
       return;
     }
+    saveState(storage);
     message.textContent = 'That isn\'t right. Here is a new one.';
     input.focus();
   } },
-  h('label', { class: 'gu-label', for: 'adult-gate-answer' }, 'Answer (in numbers or words)'),
+  h('label', { class: 'gu-label', for: 'adult-gate-answer' }, 'Answer (in numbers)'),
   h('div', { class: 'gu-row' }, input, check, cancel));
 
   const onKey = ( event) => {
-    if (event.key === 'Escape') { event.preventDefault?.(); close(false); }
+    if (closed) return;
+    if (event.key === 'Escape') { event.preventDefault?.(); close(false); return; }
+    if (event.key !== 'Tab') return;
+    const stops = [...cover.querySelectorAll('input, button')].filter((el) => !( (el).disabled));
+    if (stops.length === 0) return;
+    const first = (stops[0]);
+    const last = (stops[stops.length - 1]);
+    const at = (doc.activeElement);
+    const inside = stops.includes(at);
+    if (event.shiftKey ? (at === first || !inside) : (at === last || !inside)) {
+      event.preventDefault?.();
+      (event.shiftKey ? last : first).focus();
+    }
   };
   const cover = h('div', { class: 'adult-gate-cover', onKeydown: onKey },
     h('div', { class: 'gu-card adult-gate', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'adult-gate-title' },
@@ -126,30 +180,29 @@ export function adultGate(ctx, { random = Math.random, root, app = nativePlugins
     if (closed) return;
     closed = true;
     clearTimeout(waitTimer);
+    doc.removeEventListener?.('keydown', onKey, true);
+    offBack();
+    for (const [node, was] of behind) node.inert = was;
     cover.remove();
     if (opener && opener !== doc.body && opener.isConnected !== false && typeof opener.focus === 'function') opener.focus();
     if (showing?.promise === promise) showing = null;
-    const handle = backHandle;
-    backHandle = null;
-    Promise.resolve(handle?.remove?.()).catch(() => {});
     finish(passed);
   }
 
   showing = { promise, close };
   const opener = (doc.activeElement ?? null);
+  const behind = [...(host.children ?? [])].filter((node) => node !== cover && (usesSumGate() || !node.classList?.contains('chrome')))
+    .map((node) => [node, (node).inert === true]);
+  for (const [node] of behind) node.inert = true;
   host.append(cover);
+  doc.addEventListener?.('keydown', onKey, true);
+  const offBack = onBack(() => close(false));
   if (waitUntil > now()) {
-    message.textContent = 'Please wait a few seconds, then try this one.';
+    message.textContent = `Please wait ${waitWords(waitUntil - now())}, then try this one.`;
     wait(waitUntil - now());
   } else {
-    waitUntil = 0;
+    if (waitUntil !== 0) { waitUntil = 0; saveState(storage); }
     input.focus();
-  }
-  if (typeof app?.addListener === 'function') {
-    Promise.resolve(app.addListener('backButton', () => close(false))).then((handle) => {
-      if (closed) Promise.resolve(handle?.remove?.()).catch(() => {});
-      else backHandle = handle;
-    }).catch(() => {});
   }
   return promise;
 }

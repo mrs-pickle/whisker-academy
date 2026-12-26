@@ -7,12 +7,16 @@ import { childName, childText, childWords } from '../../ui/child-words.js';
 import { newProfile } from '../../profile/profile.js';
 import { clampTaughtUpTo, normalizeSettings } from '../../profile/settings.js';
 import { closeAdultGate } from '../../ui/adult-gate.js';
+import { backMark } from '../../ui/back.js';
 import { artUrl, layeredArt } from '../../ui/components.js';
 import { castArt, LOOK_OPTIONS, outfitArt } from '../../ui/story-stage.js';
 import { dressupChoices } from '../dressup.js';
 import { hashPin, isValidPin, unsavedBanner } from './gate.js';
 import { RESTORED_MESSAGE, restoreControls } from './restore.js';
 import { testSoundControls } from './sound.js';
+import { deviceWords } from '../../core/wording.js';
+import { touchOnly } from '../../core/platform.js';
+const DX = deviceWords();
 
 
 
@@ -122,11 +126,11 @@ export function mount(el, ctx) {
   const count = h('p', { class: 'gu-step-count' });
   const panel = h('div', { class: 'gu-setup-step' });
   const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
-  const back = h('button', { type: 'button', class: 'gu-button', onClick: () => {
+  const back = backMark(h('button', { type: 'button', class: 'gu-button', onClick: () => {
     if (draft.unsure) { draft.unsure = false; show('start:lesson'); return; }
     draft.index = Math.max(0, draft.index - 1);
     show();
-  } }, 'Back');
+  } }, 'Back'), 'up');
   const next = h('button', { type: 'submit', class: 'gu-button gu-primary' }, 'Next');
 
   const field = (label, id, value, set, attrs = {}) => h('div', { class: 'gu-field' },
@@ -168,6 +172,7 @@ export function mount(el, ctx) {
     back.hidden = true;
     next.hidden = true;
     message.textContent = '';
+    ctx.setFree?.(true, 'setup');
     panel.replaceChildren(
       h('h1', { class: 'gu-title' }, 'Welcome back!'),
       h('p', {}, cw(RESTORED_MESSAGE)),
@@ -226,10 +231,10 @@ export function mount(el, ctx) {
           h('h2', { class: 'gu-subtitle', id: 'gu-start-sure-title', tabindex: '-1' }, 'Are you sure?'),
           h('p', {}, cw(SURE_TEXT)),
           h('div', { class: 'gu-row gu-start-choices' },
-            h('button', { type: 'button', class: 'gu-button gu-primary', 'data-choice': 'start:assessment', onClick: () => finish('assessment', undefined, { assess: true }) }, 'Do the Assessment (recommended)'),
+            h('button', { type: 'button', class: 'gu-button gu-primary', 'data-choice': 'start:assessment', onClick: () => finish('assessment', { unlocked: true }, { assess: true }) }, 'Do the Assessment (recommended)'),
             h('button', { type: 'button', class: 'gu-button', 'data-choice': 'start:know', onClick: () => { draft.unsure = false; forward(); } }, cw("I know my child's lesson"))))
         : h('div', { class: 'gu-row gu-start-choices' },
-          h('button', { type: 'button', class: 'gu-button gu-primary', 'data-choice': 'start:assessment', onClick: () => finish('assessment', undefined, { assess: true }) }, 'Do the Assessment now (recommended)'),
+          h('button', { type: 'button', class: 'gu-button gu-primary', 'data-choice': 'start:assessment', onClick: () => finish('assessment', { unlocked: true }, { assess: true }) }, 'Do the Assessment now (recommended)'),
           h('button', { type: 'button', class: 'gu-button', 'data-choice': 'start:lesson', onClick: () => { draft.unsure = true; show('start:assessment'); } }, cw("I know my child's lesson"))),
     ],
     copilot: () => [
@@ -254,6 +259,7 @@ export function mount(el, ctx) {
     const step = steps[draft.index];
     const child = CHILD_STEPS.includes(step);
     card.classList.toggle('gu-setup-child', child);
+    ctx.setFree?.(!child, 'setup');
     count.textContent = child ? '' : `Step ${draft.index + 1} of ${steps.length}`;
     panel.replaceChildren(...views[step]().filter((node) => node !== null));
     back.hidden = draft.index === 0;
@@ -265,7 +271,9 @@ export function mount(el, ctx) {
       if (line && typeof ctx.say === 'function') ctx.say(line).catch(( err) => console.warn('A New Student line could not play', err));
       else ctx.setReplay?.(null);
     }
-    const focus = focusChoice ? panel.querySelector(`[data-choice="${focusChoice}"]`) : panel.querySelector('input, select');
+    const title = (panel.querySelector('.gu-title'));
+    title?.setAttribute('tabindex', '-1');
+    const focus = focusChoice ? panel.querySelector(`[data-choice="${focusChoice}"]`) : touchOnly() ? title : panel.querySelector('input');
     (focus)?.focus();
   }
 
@@ -285,7 +293,7 @@ export function mount(el, ctx) {
       await ctx.save();
     } catch (err) {
       console.error('Setup could not be saved', err);
-      message.textContent = "Saving didn't work in this browser window. Please try Finish again.";
+      message.textContent = DX("Saving didn't work in this browser window. Please try Finish again.");
       return;
     }
     ctx.setupDraft = null;

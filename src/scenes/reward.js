@@ -3,9 +3,13 @@ import { h } from '../core/dom.js';
 import { createArrivalGuard, createLock } from '../core/lock.js';
 import { pageBlobId, pagesNow } from '../profile/pages.js';
 import { GIFT_COLLECTION, finishedSessions, isGiftRecord, newProfile, owns, withUnlocked } from '../profile/profile.js';
-import { artUrl, bigButton, holdToActivate, layeredArt, pathStones } from '../ui/components.js';
+import { artUrl, bigButton, layeredArt, pathStones } from '../ui/components.js';
+import { grownUpPress, usesSumGate } from '../ui/adult-gate.js';
+import { FLAVOUR } from '../core/flavour.js';
+import { pointerUnlocked } from '../core/entitlement.js';
 import { createPageMaker } from '../ui/page-maker.js';
-import { notePrinted, printLibraryPages } from '../ui/print-pages.js';
+import { tooBigToShow } from '../ui/prepare-image.js';
+import { canPrint, notePrinted, printLibraryPages } from '../ui/print-pages.js';
 import { castArt } from '../ui/story-stage.js';
 import { pageParam } from './colorin.js';
 
@@ -163,10 +167,13 @@ function pageActions(ctx, { current, saved }, { go, onExit }) {
   const color = h('button', { type: 'button', class: 'reward-page-button reward-color',
     onClick: () => go('colorin', { page: pageParam(current()) }, saved) },
   h('img', { src: artUrl('ui/crayon-e63946'), alt: '', draggable: 'false' }), h('span', {}, 'Color it'));
-  const print = h('button', { type: 'button', class: 'reward-page-button reward-print', 'aria-label': 'Print it: grown-ups, hold for 3 seconds' },
-    h('span', { class: 'reward-print-fill', 'aria-hidden': 'true' }), h('span', { class: 'reward-print-label' }, 'Hold to print'));
+  const flavour = ctx.flavour ?? FLAVOUR;
+  if (!canPrint({ flavour })) return h('div', { class: 'reward-page-actions' }, color);
+  const sum = usesSumGate(flavour);
+  const print = h('button', { type: 'button', class: 'reward-page-button reward-print', 'aria-label': sum ? 'Print it (for grown-ups)' : 'Print it: grown-ups, hold for 3 seconds' },
+    h('span', { class: 'reward-print-fill', 'aria-hidden': 'true' }), h('span', { class: 'reward-print-label' }, sum ? 'Print it' : 'Hold to print'));
   const printing = createLock();
-  const hold = holdToActivate(print, () => {
+  const hold = grownUpPress(print, () => {
     printing.run(async () => {
       await saved();
       const page = current();
@@ -174,7 +181,7 @@ function pageActions(ctx, { current, saved }, { go, onExit }) {
       const job = await printLibraryPages(ctx, [meta]);
       if (job.printed) await notePrinted(ctx, job.ids, ctx.day);
     }).catch((err) => console.error('The page could not be printed', err));
-  });
+  }, { ctx, flavour });
   onExit(hold.cancel);
   return h('div', { class: 'reward-page-actions' }, color, print);
 }
@@ -187,8 +194,8 @@ function pageShown(ctx, page, { onExit, live }) {
   if (page.source === 'story') picture = pagePicture(ctx, page.id);
   else {
     picture = h('img', { class: 'gift-page', alt: '', draggable: 'false' });
-    Promise.resolve(ctx.store.getBlob(pageBlobId(page.id))).then(( blob) => {
-      if (!live() || !(blob instanceof Blob)) return;
+    Promise.resolve(ctx.store.getBlob(pageBlobId(page.id))).then(async ( blob) => {
+      if (!live() || !(blob instanceof Blob) || await tooBigToShow(blob) || !live()) return;
       const url = URL.createObjectURL(blob);
       onExit(() => URL.revokeObjectURL(url));
       (picture).src = url;
@@ -339,7 +346,7 @@ export function mount(el, ctx, params = {}) {
   };
   const showHome = (more = false) => {
     root.append(h('div', { class: 'reward-home' },
-      more ? bigButton({ label: 'Play more', icon: 'ui/stone-on', onClick: () => go('session') }) : null,
+      more ? bigButton({ label: 'Play more', icon: 'ui/stone-on', onClick: () => (pointerUnlocked(ctx) ? go('session') : go('grownup/gate', { next: 'purchases' })) }) : null,
       bigButton({ label: 'Back to the castle', icon: 'ui/door-button', onClick: () => go('hub', { from: 'reward' }) })));
     say([more ? 'v.reward.more' : 'v.reward.home']).catch((err) => console.error('The reward could not say the way home', err));
   };

@@ -3,9 +3,12 @@ import { createLock } from '../../core/lock.js';
 import { isHeartCheck } from '../../engine/heart-words.js';
 import { isCheckRecord, isPlacement, isQuestDetail, rebuildQuestDetail } from '../../engine/quest-results.js';
 import { childWords } from '../../ui/child-words.js';
-import { esc, FONT_URL, printHtml } from '../../ui/print-pages.js';
+import { FLAVOUR } from '../../core/flavour.js';
+import { canPrint, esc, FONT_URL, printHtml } from '../../ui/print-pages.js';
 import { redirectOld } from './gate.js';
 import { weekLabel } from './progress.js';
+import { deviceWords } from '../../core/wording.js';
+const DX = deviceWords();
 
 
 
@@ -88,7 +91,7 @@ export function answersInto(body, ctx, params = {}) {
   if (params.assessment !== undefined) {
     const at = Number(params.assessment);
     const placement = Number.isInteger(at) ? ctx.profile.placements?.[at] : undefined;
-    return showAssessment(body, cw, isPlacement(placement) ? placement : null);
+    return showAssessment(body, cw, isPlacement(placement) ? placement : null, canPrint({ flavour: ctx.flavour ?? FLAVOUR }));
   }
   const record = questRecord(ctx.profile, ctx.content, ctx.states);
   if (!record) {
@@ -101,7 +104,7 @@ export function answersInto(body, ctx, params = {}) {
     Promise.resolve(ctx.save()).catch(( err) => console.error('The rebuilt Entrance Quest results could not be saved', err));
   }
 
-  drawResults(body, cw, detail, TITLE);
+  drawResults(body, cw, detail, TITLE, canPrint({ flavour: ctx.flavour ?? FLAVOUR }));
   return () => {};
 }
 
@@ -109,18 +112,18 @@ function showCheck(body, ctx, cw, detail) {
   if (!detail) body.append(h('p', { class: 'gu-empty' }, 'That monthly check is not here.'));
   else {
     body.append(h('h2', { class: 'gu-subtitle' }, CHECK_TITLE));
-    drawResults(body, cw, detail, CHECK_TITLE);
+    drawResults(body, cw, detail, CHECK_TITLE, canPrint({ flavour: ctx.flavour ?? FLAVOUR }));
   }
   return () => {};
 }
 
-function showAssessment(body, cw, placement) {
+function showAssessment(body, cw, placement, printing) {
   if (!placement) {
     body.append(h('p', { class: 'gu-empty' }, 'That Assessment is not here.'));
     return () => {};
   }
   body.append(h('h2', { class: 'gu-subtitle' }, ASSESSMENT_TITLE));
-  drawResults(body, cw, placement.detail, ASSESSMENT_TITLE);
+  drawResults(body, cw, placement.detail, ASSESSMENT_TITLE, printing);
   const words = isHeartCheck(placement.heart) ? placement.heart.words : [];
   if (words.length > 0) {
     body.append(h('section', { class: 'gu-quest-section' },
@@ -133,7 +136,7 @@ function showAssessment(body, cw, placement) {
   return () => {};
 }
 
-function drawResults(body, cw, detail, title) {
+function drawResults(body, cw, detail, title, printing = true) {
   const lock = createLock();
   const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
   const print = () => lock.run(async () => {
@@ -142,7 +145,7 @@ function drawResults(body, cw, detail, title) {
       if (!(await printHtml(resultsDocument(detail, cw, title), { doc: body.ownerDocument }))) message.textContent = "The print window didn't open. Try again.";
     } catch (err) {
       console.error('The results could not be printed', err);
-      message.textContent = "The results couldn't be printed in this browser window.";
+      message.textContent = DX("The results couldn't be printed in this browser window.");
     }
   });
 
@@ -153,8 +156,8 @@ function drawResults(body, cw, detail, title) {
   body.append(...[
     noteFor(detail, cw) ? h('p', { class: 'gu-note' }, noteFor(detail, cw)) : null,
     h('p', { class: 'gu-hint' }, playedOn(detail)),
-    h('div', { class: 'gu-row' }, h('button', { type: 'button', class: 'gu-link gu-print-answers', onClick: () => { print().catch((err) => console.error('The Entrance Quest results could not be printed', err)); } }, 'Print these answers')),
-    message,
+    printing ? h('div', { class: 'gu-row' }, h('button', { type: 'button', class: 'gu-link gu-print-answers', onClick: () => { print().catch((err) => console.error('The Entrance Quest results could not be printed', err)); } }, 'Print these answers')) : null,
+    printing ? message : null,
     ...resultSections(detail).map((section) => h('section', { class: 'gu-quest-section' },
       h('h2', { class: 'gu-subtitle' }, section.title),
       section.text !== undefined ? h('p', {}, section.text)

@@ -15,8 +15,10 @@ export function createOneWindow({
 }) {
   let state = 'new';
   let rev = 0;
+  let landed = 0;
   let known = 0;
   let outranked = false;
+  let held = null;
   let leavingFor = null;
   const waiting = new Set();
   let queue = Promise.resolve();
@@ -28,9 +30,10 @@ export function createOneWindow({
     known = Math.max(known, stored);
     return stored;
   };
-  const writeRev = async (next, kv) => {
-    await store.setMany([[REV_KEY, next], ...kv]);
-    rev = next;
+  const writeRev = async (next, kv, keep = false) => {
+    await store.setMany([[REV_KEY, next], ...kv], { keep });
+    landed = Math.max(landed, next);
+    rev = Math.max(rev, next);
     known = Math.max(known, next);
     post({ type: 'saved', rev: next });
   };
@@ -42,47 +45,70 @@ export function createOneWindow({
   const stop = (reason) => {
     if (state === 'stopped') return;
     state = 'stopped';
+    store.forget?.();
     onStop(reason);
   };
 
   const claim = () => inTurn(async () => {
     state = 'playing';
     try {
-      rev = await storedRev();
+      landed = rev = await storedRev();
       await writeRev(rev + 1, []);
     } catch { }
   });
 
   const save = (extra = []) => inTurn(async () => {
     if (state !== 'playing') return false;
-    const before = rev;
-    const stored = await storedRev();
+    const keep = extra.length === 0;
+    let before;
+    let stored;
+    do {
+      while (held) await held;
+      before = rev;
+      try {
+        stored = await storedRev();
+      } catch (err) {
+        if (keep && state === 'playing' && !held) store.keep?.([[REV_KEY, rev + 1], ...entries()]);
+        throw err;
+      }
+    } while (held);
     if (state !== 'playing' || (stored !== before && stored !== rev)) {
       stop('stale');
       return false;
     }
-    await writeRev(Math.max(stored, rev) + 1, [...entries(), ...extra]);
+    await writeRev(Math.max(stored, rev) + 1, [...entries(), ...extra], keep);
     return true;
   });
 
   const flush = () => {
-    if (state !== 'playing' || known !== rev) return Promise.resolve(false);
+    if (state !== 'playing' || known !== rev || held) return Promise.resolve(false);
     const next = rev + 1;
     rev = next;
     known = next;
-    const written = store.setMany([[REV_KEY, next], ...entries()]);
+    const written = store.setMany([[REV_KEY, next], ...entries()], { keep: true });
     post({ type: 'saved', rev: next });
-    return written.then(() => true, (err) => {
-      if (rev === next) rev = known = next - 1;
+    return written.then(() => { landed = Math.max(landed, next); return true; }, (err) => {
+      if (rev === next) rev = known = landed;
       throw err;
     });
   };
 
-  const hide = () => (state === 'playing' && known === rev ? flush() : save());
+  const hide = () => (state === 'playing' && known === rev && !held ? flush() : save());
+
+  const hold = async (run) => {
+    while (held) await held;
+    let release = () => {};
+    held = new Promise((resolve) => { release = resolve; });
+    try { return await run(); } finally { held = null; release(); }
+  };
+
 
   const check = () => inTurn(async () => {
     if (state !== 'playing') return false;
-    if ((await storedRev()) === rev) return true;
+    const before = rev;
+    const stored = await storedRev();
+    if (state !== 'playing') return false;
+    if (stored === before || stored === rev) return true;
     stop('stale');
     return false;
   });
@@ -167,6 +193,7 @@ export function createOneWindow({
     flush,
     hide,
     check,
+    hold,
     playing: () => state === 'playing',
   };
 }

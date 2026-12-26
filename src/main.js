@@ -3,8 +3,8 @@ import { createOneWindow, flagFailedSaves } from './core/one-window.js';
 import { loadContent } from './content/load.js';
 import { readSaved } from './profile/saved.js';
 import { createStudentStore } from './profile/students.js';
-import { migrateToStudents } from './profile/migrate.js';
-import { switchStudent } from './profile/switch-student.js';
+import { runMigrations } from './profile/migrate.js';
+import { saveOrKeep, switchStudent } from './profile/switch-student.js';
 import { heroVariant } from './profile/hero.js';
 import { withPointerLog } from './profile/profile.js';
 import { todayFrom } from './core/dates.js';
@@ -14,15 +14,25 @@ import { createRouter, parseLaunch } from './core/router.js';
 import { mountStage, applyComfort, isFreeScene } from './core/stage.js';
 import { h } from './core/dom.js';
 import { speakerButton, fullscreenButton } from './ui/components.js';
-import { createHome, homeParams } from './ui/home.js';
+import { watchBack } from './ui/back.js';
+import { createHome, homeParams, homeScene } from './ui/home.js';
 import { createMute } from './ui/mute.js';
 import { cachedParts } from './ui/page-parts.js';
-import { takeReturn } from './offline.js';
+import { takeReturn } from './core/update-return.js';
+import { hideSplash, isNative, nativePlugins } from './core/platform.js';
+import { watchLifecycle } from './core/lifecycle.js';
+import { FLAVOUR } from './core/flavour.js';
+import { startEntitlement } from './core/entitlement.js';
+import { markFounder } from './core/founder.js';
 
 const AUDIO_BASE = 'assets/audio/';
 const AUDIO_MANIFEST = 'assets/audio/manifest.json';
 const WINDOWS_CHANNEL = 'meadows-world';
 const ELSEWHERE = 'elsewhere';
+const BOOT_ERROR = Object.freeze({
+  family: 'The castle is still waking up. Close this window and open the game again.',
+  app: 'The castle is still waking up. Close the app and open it again.',
+});
 
 
 async function readJson(path) {
@@ -62,14 +72,36 @@ async function finishCutOff(game) {
   }
 }
 
+async function loadNativeFs() {
+  try {
+    const { createNativeFs } = await import('./core/native-fs.js');
+    return createNativeFs(nativePlugins()?.Filesystem);
+  } catch (err) {
+    console.error("The device's files cannot be reached; progress is kept in the app's web storage only", err);
+    return null;
+  }
+}
+
+async function clearSharedFiles() {
+  try {
+    const { clearShared } = await import('./core/native-io.js');
+    await clearShared(nativePlugins());
+  } catch (err) {
+    console.warn('Files shared before could not be cleared from the cache', err);
+  }
+}
+
 async function boot() {
-  const launch = parseLaunch(location.search, location.hostname);
+  const native = isNative();
+  if (native) clearSharedFiles().catch(() => {});
+  const launch = parseLaunch(location.search, location.hostname, { native });
   const root = document.getElementById('stage');
   if (!root) throw new Error('index.html has no #stage element');
   const stage = mountStage(root);
   const sceneLayer = h('div', { class: 'scene-layer' });
 
-  const store = createStudentStore(await openStore({ backend: launch.store }), { day: () => todayFrom(launch.dayOffset) });
+  const nativeFs = native ? await loadNativeFs() : null;
+  const store = createStudentStore(await openStore({ backend: launch.store, nativeFs }), { day: () => todayFrom(launch.dayOffset) });
   let ctx;
   let catchUp = null;
   const catchUpNow = () => {
@@ -103,10 +135,12 @@ async function boot() {
     muted: () => ctx?.settings?.muted === true,
   });
   const playing = await starting;
-  if (playing) await migrateToStudents(store.base, { day: () => todayFrom(launch.dayOffset) });
+  if (playing) await runMigrations(store.base, { day: () => todayFrom(launch.dayOffset) });
+  if (playing) markFounder(store.base).catch(() => {});
   await store.reload();
   await audio.reloadOverrides();
   const { settings, profile, states, today } = await readSaved(store);
+  const entitlement = await startEntitlement(store.base);
 
   let replay = null;
   let replayGap;
@@ -118,12 +152,17 @@ async function boot() {
   };
   setReplay(null);
   applyComfort(stage.el, settings);
-  const home = createHome({ audio, open: async () => { if (!away) await game.router.goNow('hub', homeParams(game.router.current())); } });
+  const home = createHome({ audio, open: async () => {
+    if (away) return;
+    const to = homeScene(game.profile, store.registered());
+    await game.router.goNow(to, to === 'hub' ? homeParams(game.router.current()) : {});
+  } });
   const mute = createMute({ audio, game: () => ctx });
-  stage.el.append(sceneLayer, h('div', { class: 'chrome' }, speaker, mute.button, home.button, fullscreenButton()));
+  stage.el.append(sceneLayer, h('div', { class: 'chrome' }, speaker, mute.button, home.button, native ? null : fullscreenButton()));
 
   const game = ({
     store,
+    entitlement,
     content,
     settings,
     profile,
@@ -148,12 +187,17 @@ async function boot() {
       catchUp = gather;
       return () => { if (catchUp === gather) catchUp = null; };
     },
+    holdSaves: (run) => windows.hold(run),
     onHome: home.ask,
     async playHere() {
-      await windows.takeOver();
-      await migrateToStudents(store.base, { day: () => todayFrom(launch.dayOffset) });
-      await store.reload();
-      Object.assign(game, await readSaved(store), { pages: null });
+      await windows.hold(async () => {
+        await windows.takeOver();
+        await runMigrations(store.base, { day: () => todayFrom(launch.dayOffset) });
+        const next = await store.prepare();
+        const saved = await readSaved(store.base, next.student);
+        next.apply();
+        Object.assign(game, saved, { pages: null });
+      });
       await audio.reloadOverrides();
       applyComfort(stage.el, game.settings);
       away = false;
@@ -161,7 +205,7 @@ async function boot() {
     },
     async useStudent(id) {
       await switchTo(() => store.use(id));
-      await game.save();
+      await saveOrKeep(game);
     },
     async newStudent() {
       await switchTo(() => { store.startNew(); });
@@ -172,6 +216,7 @@ async function boot() {
       return audio.play(id);
     },
     setReplay,
+    setFree(on, kind) { stage.setFree(on === true, kind); },
   });
   ctx = game;
   const switchTo = async (change) => {
@@ -187,9 +232,27 @@ async function boot() {
   game.router = createRouter(sceneLayer, game, { onNavigate: (name) => { audio.stop(); setReplay(null); stage.setFree(isFreeScene(name)); home.arrived(name); mute.arrived(name); markStudent(); } });
 
   unlockOnGestures(window, audio);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'hidden') windows.check().catch((err) => console.error('The saved progress could not be read', err));
-    else if (catchUpNow()) saveHidden().catch((err) => console.error('Progress could not be saved', err));
+  const onHidden = [];
+  const onVisible = [];
+  const runHooks = (hooks, done) => {
+    for (const hook of hooks) {
+      try { hook(done); } catch (err) { console.error('A lifecycle step failed', err); }
+    }
+  };
+  if (nativeFs) onHidden.push((done) => { done.then(() => store.base.flushNative()).catch((err) => console.error('The save on the device could not be written', err)); });
+  if (native) {
+    onHidden.push(() => { audio.stop(); audio.suspend().catch(() => {}); });
+    onVisible.push(() => { audio.resume().catch(() => {}); });
+  }
+  const lifecycle = watchLifecycle({ doc: document, app: native ? nativePlugins()?.App ?? null : null });
+  if (native) watchBack(nativePlugins()?.App, document);
+  lifecycle.on('hidden', () => {
+    const saved = catchUpNow() ? saveHidden().catch((err) => console.error('Progress could not be saved', err)) : Promise.resolve();
+    runHooks(onHidden, saved);
+  });
+  lifecycle.on('visible', () => {
+    const checked = windows.check().catch((err) => console.error('The saved progress could not be read', err));
+    runHooks(onVisible, checked);
   });
   window.addEventListener('pagehide', () => {
     if (document.visibilityState === 'visible' && catchUpNow()) windows.flush().catch((err) => console.error('Progress could not be saved', err));
@@ -213,5 +276,7 @@ async function boot() {
 
 boot().catch((err) => {
   console.error("Whisker Academy could not start.", err);
-  document.body.append(h('p', { class: 'boot-error' }, 'The castle is still waking up. Close this window and open the game again.'));
+  document.body.append(h('p', { class: 'boot-error' }, BOOT_ERROR[FLAVOUR] ?? BOOT_ERROR.family));
+}).finally(() => {
+  if (isNative()) hideSplash(nativePlugins());
 }).finally(() => { window.dispatchEvent(new Event('game-settled')); });

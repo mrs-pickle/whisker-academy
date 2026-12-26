@@ -11,6 +11,8 @@ import { checkReady } from '../../engine/check-form.js';
 import { newHeartWords, SETTING_HELP, updateSetting } from './settings.js';
 import { contentNote } from './setup.js';
 import { closeAdultGate } from '../../ui/adult-gate.js';
+import { deviceWords } from '../../core/wording.js';
+const DX = deviceWords();
 
 export const BACK_NOTE = 'Move up on its own is on: the next good session will move your child up again. Turn it off below to keep the lesson where you set it.';
 
@@ -38,7 +40,7 @@ export function mount(el, ctx, params = {}) {
       if (!quiet) status.textContent = 'Saved.';
     } catch (err) {
       console.error('The lesson could not be saved', err);
-      status.textContent = "Saving didn't work in this browser window.";
+      status.textContent = DX("Saving didn't work in this browser window.");
     }
   };
 
@@ -80,7 +82,7 @@ export function mount(el, ctx, params = {}) {
     CHOOSABLE_LESSONS.filter((l) => l.n >= from && l.n <= to).map((l) => h('option', { value: String(l.n), selected: !pending() && l.n === ctx.settings.taughtUpTo }, `Lesson ${l.n} · ${plainLessonName(l.n)}`))))));
 
   const openAssessment = () => {
-    ctx.router.go('assessment').catch(( err) => console.error('The Assessment could not open', err));
+    ctx.router.go('assessment', { unlocked: true }).catch(( err) => console.error('The Assessment could not open', err));
   };
   const castle = (h('button', { type: 'button', class: 'gu-button gu-primary gu-level-castle', hidden: true, onClick: () => {
     lock.run(() => ctx.router.go('hub')).catch((err) => console.error('The castle could not open', err));
@@ -130,19 +132,20 @@ export function mount(el, ctx, params = {}) {
       back && ctx.settings.autoMoveUp !== false ? h('p', { class: 'gu-hint gu-back-note' }, cw(BACK_NOTE)) : null,
       h('div', { class: 'gu-row' },
         h('button', { type: 'button', class: 'gu-button gu-primary gu-confirm-yes', onClick: () => { sure(n); } }, first ? `Yes, start at Lesson ${n}` : `Yes, move to Lesson ${n}`),
-        h('button', { type: 'button', class: 'gu-button gu-confirm-no', onClick: () => { confirm.hidden = true; draw(); } }, 'Cancel')),
+        h('button', { type: 'button', class: 'gu-button gu-confirm-no', 'data-back': 'close', onClick: () => { confirm.hidden = true; draw(); } }, 'Cancel')),
     ].filter((node) => node !== null));
     confirm.hidden = false;
     (confirm.querySelector('.gu-confirm-no'))?.focus();
     confirm.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   };
   const sure = (n) => lock.run(async () => {
-    if (!(pending() && proven) && !(await askGrownUp(ctx))) { message.textContent = cw(pending() ? "Your child's lesson was not set." : "Your child's lesson was not changed."); return; }
+    if (!(pending() && proven) && !(await askGrownUp(ctx))) { confirm.hidden = true; draw(); message.textContent = cw(pending() ? "Your child's lesson was not set." : "Your child's lesson was not changed."); return; }
     apply(n);
   }).catch((err) => console.error('The lesson could not be moved', err));
   const moveUp = (n) => lock.run(async () => {
     message.textContent = '';
     confirm.hidden = true;
+    draw();
     if (!(await askGrownUp(ctx, { lead: cw(`Move your child up to Lesson ${n}?`) }))) { message.textContent = cw("Your child's lesson was not changed."); return; }
     apply(n, { quiet: true });
   }).catch((err) => console.error('The lesson could not be moved', err));
@@ -183,7 +186,7 @@ export function mount(el, ctx, params = {}) {
     h('p', { class: 'gu-confirm-question' }, cw('Start the Assessment now? Sit with your child. About 5 to 10 minutes.')),
     h('div', { class: 'gu-row' },
       h('button', { type: 'button', class: 'gu-button gu-assess-go', onClick: openAssessment }, 'Start'),
-      h('button', { type: 'button', class: 'gu-link gu-assess-later', onClick: () => { assessReady.hidden = true; } }, 'Not now')));
+      h('button', { type: 'button', class: 'gu-link gu-assess-later', 'data-back': 'close', onClick: () => { assessReady.hidden = true; } }, 'Not now')));
   const assess = h('section', { class: 'gu-setting gu-assess-card', 'data-setting': 'assessment' },
     h('h2', { class: 'gu-setting-label' }, 'The Assessment'),
     lastPlacement ? h('p', {}, `Last Assessment: ${shortDate(lastPlacement.day)}${Number.isInteger(startedAt) ? `, started at Lesson ${startedAt}` : ''}.`) : null,
@@ -236,7 +239,7 @@ export function mount(el, ctx, params = {}) {
       h('ul', { class: 'gu-list gu-moves' }, allMoves.map((line) => h('li', {}, line)))),
     h('details', { class: 'gu-fold', 'data-fold': 'checks' },
       h('summary', {}, 'Monthly checks'),
-      ...(checks.nodes.length > 0 ? checks.nodes : [h('p', { class: 'gu-empty' }, cw('No checks yet. The first comes 28 days after the Assessment.'))])),
+      ...(checks.nodes.length > 0 ? checks.nodes : [h('p', { class: 'gu-empty' }, cw('No checks yet. The first comes 28 days after the starting check (the Entrance Quest or the Assessment).'))])),
   ].filter((node) => node !== null));
   if (checks.overlay) (body.closest('.grownup') ?? el).append(checks.overlay);
   return () => { closeAdultGate(); };

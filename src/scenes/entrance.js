@@ -10,6 +10,7 @@ import { earnPage } from '../profile/pages.js';
 import { dictateWords, readLines, readPassage, sectionOpen } from './reading-check.js';
 import { wordsForStrip } from '../ui/print-pages.js';
 import { createActiveClock, libraryForTheDay } from './session.js';
+import { adventureFor } from './hub.js';
 
 export { isTooFast, MAX_PLAUSIBLE_WCPM, passageLines, wordsCorrectPerMinute } from './passage-timer.js';
 export { QUEST_DEADLINES, sectionOpen } from './reading-check.js';
@@ -80,6 +81,8 @@ export function questPlan(content, settings, profile) {
   return { lines, dictation, passage };
 }
 
+export const questIsEmpty = (plan) => plan.lines.length === 0 && plan.dictation.length === 0 && !plan.passage;
+
 
 export const questEndLines = (audio) => ['v.entrance.done', ...(audio.has('name.kitten') ? ['name.kitten'] : [])];
 
@@ -118,7 +121,7 @@ export function mount(el, ctx) {
   };
   const stopAsking = ctx.onHome?.(( leave) => {
     if (box) return;
-    const stay = h('button', { type: 'button', class: 'gu-button gu-primary', onClick: closeBox }, 'Stay');
+    const stay = h('button', { type: 'button', class: 'gu-button gu-primary', 'data-back': 'close', onClick: closeBox }, 'Stay');
     box = h('div', { class: 'quest-leave-cover' },
       h('div', { class: 'quest-leave', role: 'group', 'aria-label': 'Leave the Entrance Quest' },
         h('p', { class: 'quest-leave-text' }, LEAVE_QUESTION),
@@ -131,21 +134,26 @@ export function mount(el, ctx) {
 
   const quest = async () => {
     const plan = questPlan(ctx.content, ctx.settings, ctx.profile);
+    const empty = questIsEmpty(plan);
     clock.input();
     doc.addEventListener('pointerdown', onInput, true);
     doc.addEventListener('keydown', onInput, true);
 
+    let read = { lines: [], results: [] };
+    let dictation = [];
+    let passage = null;
     view.show(h('div', { class: 'entrance-hall' }, layeredArt(castArt('princess', ctx.profile.look), 'entrance-princess')));
     await view.prompt(['v.entrance.welcome']);
+    if (!empty) {
+      read = await readLines(view, [...plan.lines.filter(l => l.kind === 'real'), ...plan.lines.filter(l => l.kind === 'nonsense')],
+        { open: (kind) => sectionOpen(kind, clock.ms()), helpText: ENTRANCE_HELP,
+          voice: { real: 'v.entrance.real', nonsense: 'v.entrance.nonsense', next: 'v.entrance.next' } });
 
-    const read = await readLines(view, [...plan.lines.filter(l => l.kind === 'real'), ...plan.lines.filter(l => l.kind === 'nonsense')],
-      { open: (kind) => sectionOpen(kind, clock.ms()), helpText: ENTRANCE_HELP,
-        voice: { real: 'v.entrance.real', nonsense: 'v.entrance.nonsense', next: 'v.entrance.next' } });
+      dictation = await dictateWords(view, plan.dictation,
+        { open: () => sectionOpen('dictation', clock.ms()), voice: { intro: 'v.entrance.dictation', thanks: 'v.entrance.thanks' } });
 
-    const dictation = await dictateWords(view, plan.dictation,
-      { open: () => sectionOpen('dictation', clock.ms()), voice: { intro: 'v.entrance.dictation', thanks: 'v.entrance.thanks' } });
-
-    const passage = plan.passage && view.live() ? await readPassage(view, plan.passage, { prompt: 'v.entrance.passage', thanks: 'v.entrance.thanks' }) : null;
+      passage = plan.passage && view.live() ? await readPassage(view, plan.passage, { prompt: 'v.entrance.passage', thanks: 'v.entrance.thanks' }) : null;
+    }
     if (!view.live()) return;
     stopClock();
 
@@ -172,7 +180,8 @@ export function mount(el, ctx) {
     await wait(CLOSE_PAUSE_MS);
     if (!view.live()) return;
     leaving = true;
-    await ctx.router.go('hub');
+    if (empty) await ctx.router.go(...adventureFor(ctx));
+    else await ctx.router.go('hub');
   };
   let leaving = false;
   quest().catch((err) => {

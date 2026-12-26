@@ -8,6 +8,8 @@ export const showsHome = (scene) => !NO_HOME.has(scene);
 
 export const homeParams = (scene) => ({ home: true, ...(scene === 'reward' ? { from: 'reward' } : {}) });
 
+export const homeScene = (profile, registered) => (!registered && !(typeof profile?.princessName === 'string' && profile.princessName.trim()) ? 'start' : 'hub');
+
 
 export function createHome({ audio, open }) {
   const lock = createLock();

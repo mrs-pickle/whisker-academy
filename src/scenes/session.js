@@ -36,13 +36,17 @@ export function createRecorder(states, day, from = {}) {
   const applied = new Set(Array.isArray(from.applied) ? from.applied : []);
   const missed = new Set(strings(from.missed));
   const passed = new Set(strings(from.passed));
+  const selfChecked = new Set(strings(from.selfChecked));
   let answered = wholeCount(from.answered);
   let right = Math.min(wholeCount(from.right), answered);
   const history = [];
   return {
     record(id, mode, { correct, helped, ms }, { monitor = true, scored = true } = {}) {
-      if (!scored) return;
       const key = `${id}#${mode}`;
+      if (!scored) {
+        selfChecked.add(key);
+        return;
+      }
       const entry = { id, mode, key, applied: false, changed: false, had: states.has(key), before: states.get(key), counted: monitor, right: monitor && correct && !helped, missed: false };
       history.push(entry);
       if (monitor && !entry.right && !missed.has(key)) {
@@ -67,6 +71,7 @@ export function createRecorder(states, day, from = {}) {
     snapshot: () => ({ applied: [...applied], answered, right, passed: [...passed] }),
     missed: () => [...missed],
     passed: () => [...passed],
+    selfChecked: () => [...selfChecked],
     noteMissed(id, mode) {
       const key = `${id}#${mode}`;
       if (!missed.has(key)) passed.add(key);
@@ -169,7 +174,7 @@ export { isExtraPractice };
 export function startToday(plan, day, profile, settings) {
   return {
     day, taughtUpTo: settings.taughtUpTo, sShContrast: settings.sShContrast, plan,
-    done: 0, answered: 0, right: 0, ms: 0, applied: [], missed: [], passed: [],
+    done: 0, answered: 0, right: 0, ms: 0, applied: [], missed: [], passed: [], selfChecked: [],
     before: { tricks: strings(profile.unlocked?.tricks), charms: strings(profile.unlocked?.charms), sparkles: strings(profile.unlocked?.sparkles) },
     colorin: null, scene: null, sceneGift: null, recorded: false, copilot: null, peak: 0, answersIn: null,
   };
@@ -225,6 +230,7 @@ export function resumeToday(stored, day, settings) {
     applied: strings(stored.applied),
     missed: strings(stored.missed),
     passed: strings(stored.passed),
+    selfChecked: strings(stored.selfChecked),
     before: { tricks: strings(stored.before?.tricks), charms: strings(stored.before?.charms), sparkles: strings(stored.before?.sparkles) },
     colorin: typeof stored.colorin === 'string' && stored.colorin !== '' ? stored.colorin : null,
     scene: typeof stored.scene === 'string' && stored.scene !== '' ? stored.scene : null,
@@ -263,8 +269,8 @@ const sessionRecord = (today, copilot, complete) => ({
   complete,
 });
 
-export function afterRound(profile, today, { ms, answered, right, applied, copilot, missed, passed }) {
-  const next = { ...today, done: today.done + 1, answered, right, ms, applied: [...applied], ...(Array.isArray(missed) ? { missed: [...missed] } : {}), ...(Array.isArray(passed) ? { passed: [...passed] } : {}), recorded: true };
+export function afterRound(profile, today, { ms, answered, right, applied, copilot, missed, passed, selfChecked }) {
+  const next = { ...today, done: today.done + 1, answered, right, ms, applied: [...applied], ...(Array.isArray(missed) ? { missed: [...missed] } : {}), ...(Array.isArray(passed) ? { passed: [...passed] } : {}), ...(Array.isArray(selfChecked) ? { selfChecked: [...selfChecked] } : {}), recorded: true };
   return { today: next, profile: recordSession(profile, sessionRecord(next, copilot, false), today.recorded) };
 }
 
@@ -371,7 +377,7 @@ export async function finishCutOffDay(ctx) {
   const copilot = cut.copilot ?? ctx.settings.copilot !== false;
   let { profile } = ctx;
   let today = cut;
-  let score = { ms: cut.ms, answered: cut.answered, right: cut.right, applied: cut.applied, copilot, missed: cut.missed, passed: cut.passed };
+  let score = { ms: cut.ms, answered: cut.answered, right: cut.right, applied: cut.applied, copilot, missed: cut.missed, passed: cut.passed, selfChecked: cut.selfChecked };
   if (cut.done < sessionRounds(cut.plan).length) {
     const { answered, right, story } = (cut.answersIn);
     score = { ...score, answered, right };
@@ -554,11 +560,11 @@ export function mount(el, ctx) {
     doc.addEventListener('keydown', onInput, true);
     const recorder = createRecorder(ctx.states, day, today);
     const hooks = createSessionHooks(recorder, createMonitor());
-    const score = () => ({ ms: earlierMs + clock.ms(), ...recorder.snapshot(), copilot, missed: recorder.missed() });
+    const score = () => ({ ms: earlierMs + clock.ms(), ...recorder.snapshot(), copilot, missed: recorder.missed(), selfChecked: recorder.selfChecked() });
     const catchUp = () => {
       if (finished) return;
-      const { ms, applied, missed, passed } = score();
-      ctx.today = { ...today, ms, applied, missed, passed };
+      const { ms, applied, missed, passed, selfChecked } = score();
+      ctx.today = { ...today, ms, applied, missed, passed, selfChecked };
     };
     saveNow = () => {
       if (finished) return Promise.resolve();
@@ -698,6 +704,7 @@ export function mount(el, ctx) {
         },
         undo() {
           const undone = hooks.undo();
+          if (undone) ctx.profile = reopenedPass(ctx.profile, undone.id, undone.mode, day);
           save();
           return undone;
         },

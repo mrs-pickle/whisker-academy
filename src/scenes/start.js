@@ -1,4 +1,5 @@
 import { h } from '../core/dom.js';
+import { hubTitle } from './hub.js';
 import { createArrivalGuard, createLock } from '../core/lock.js';
 import { readSaved } from '../profile/saved.js';
 import { MAX_STUDENTS, studentPrefix } from '../profile/students.js';
@@ -91,12 +92,12 @@ export function mount(el, ctx) {
 
   const screen = h('div', { class: 'start' },
     h('img', { class: 'scene-bg', src: artUrl('bg/hub'), alt: '' }),
-    h('h1', { class: 'hub-title' }, "Meadowlark's World", h('span', { class: 'hub-subtitle' }, 'Whisker Academy')),
+    hubTitle(ctx),
     menu);
   el.append(screen);
 
   function showFull() {
-    const back = h('button', { type: 'button', class: 'start-back', onClick: () => { note.remove(); menu.hidden = false; } }, 'Back');
+    const back = h('button', { type: 'button', class: 'start-back', 'data-back': 'up', onClick: () => { note.remove(); menu.hidden = false; } }, 'Back');
     const note = h('div', { class: 'start-full', role: 'status' }, h('p', {}, FULL_NOTE), back);
     menu.hidden = true;
     screen.append(note);
@@ -105,7 +106,7 @@ export function mount(el, ctx) {
   async function showPicker(then) {
     const heroes = await Promise.all(students.map(async ({ id }) => ({ id, profile: (await readSaved(ctx.store.base, id)).profile, named: await useName(id) })));
     let picked = false;
-    const back = h('button', { type: 'button', class: 'start-back', onClick: () => { if (!lock.locked()) { picker.remove(); menu.hidden = false; } } }, 'Back');
+    const back = h('button', { type: 'button', class: 'start-back', 'data-back': 'up', onClick: () => { if (!lock.locked()) { picker.remove(); menu.hidden = false; } } }, 'Back');
     const picker = h('div', { class: ['start-picker', heroes.length > BIG_HEROES_UP_TO && 'many'], role: 'group', 'aria-label': 'Who is playing?' },
       h('div', { class: 'start-picker-grid' }, heroes.map(({ id, profile }) => h('button', { type: 'button', class: 'start-hero', 'data-student': id,
         onClick: ( event) => {

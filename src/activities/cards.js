@@ -3,8 +3,9 @@ import { splitWord } from '../curriculum/syllables.js';
 import { h } from '../core/dom.js';
 import { CLIP_GAP_MS } from '../core/audio.js';
 import { createLock } from '../core/lock.js';
-import { CORRESPONDENCES } from '../curriculum/correspondences.js';
+import { CORRESPONDENCES, graphemeLesson } from '../curriculum/correspondences.js';
 import { PHONEMES, phonemeCodes } from '../curriculum/phonemes.js';
+import { shownHeart } from '../engine/heart-words.js';
 import { childName } from '../ui/child-words.js';
 import { artUrl, bigButton, copilotBanner, copilotHold, copilotUndoAside, keysOnPage, nextButton, passButton, setUndo, tile } from '../ui/components.js';
 import { HELP_TIPS, markTipSeen, offerTips, TH_TIPS, TURN_TIPS } from '../ui/tips.js';
@@ -126,7 +127,7 @@ export function createActivityView(el, ctx, { name, bg = 'bg/toyroom' }) {
   let poseTimer;
 
   const kittenImg = h('img', { src: kittenArt('sit'), alt: '', draggable: 'false' });
-  const kitten = h('button', { type: 'button', class: 'activity-kitten', 'aria-label': 'Hear it again',
+  const kitten = h('button', { type: 'button', class: 'activity-kitten', 'aria-label': 'Hear Kitty again',
     onClick: () => { if (!lock.locked()) play(cue ?? prompt, cue ? cueGap : promptGap); } }, kittenImg);
   const work = h('div', { class: 'activity-work' });
   const root = h('div', { class: ['activity', `activity-${name}`] },
@@ -205,7 +206,18 @@ export function listenDisc(view, clips, gap) {
   h('img', { src: artUrl('ui/speaker'), alt: '', draggable: 'false' }));
 }
 
-export const secondClick = (event) => (event?.detail ?? 0) >= 2;
+export const TAP_MS = 350;
+let lastTap = -Infinity;
+
+export function secondClick(event, shown = -Infinity) {
+  const detail = event?.detail ?? 0;
+  if (detail === 0) return false;
+  const at = now();
+  const soon = ( since) => at >= since && at - since < TAP_MS;
+  if (detail >= 2 || soon(lastTap) || soon(shown)) return true;
+  lastTap = at;
+  return false;
+}
 
 const SPARKLE_IN = 56;
 const SPARKLE_OUT = 40;
@@ -290,8 +302,9 @@ export function showNext(view, say = []) {
 }
 
 export function offerPass(view, onPass) {
+  const shown = now();
   const button = passButton({ onPass: (event) => {
-    if (secondClick(event)) return;
+    if (secondClick(event, shown)) return;
     view.lock.run(async () => {
       button.remove();
       onPass();
@@ -428,7 +441,7 @@ export function judgeAloud(view, { copilot, kind, model, target, praise, praiseL
       offerTips(view.ctx, panel, HELP_TIPS);
     };
     const yes = (event) => {
-      if (secondClick(event)) return;
+      if (secondClick(event, start)) return;
       view.lock.run(async () => {
         ms ??= Math.round(now() - start);
         sparkle(target, view.root);
@@ -484,7 +497,7 @@ export function judgeAloud(view, { copilot, kind, model, target, praise, praiseL
       resolve({ undo: true });
     });
     const pass = (event) => {
-      if (secondClick(event)) return;
+      if (secondClick(event, start)) return;
       view.lock.run(async () => {
         panel.remove();
         view.choosing(false);
@@ -666,9 +679,10 @@ async function seeCard(view, g, { copilot, first, canUndo = false }) {
   const clicked = new Promise((resolve) => { checked = resolve; });
   let hearing = false;
   let stopPass = () => {};
+  const shown = now();
   const card = h('button', { type: 'button', class: 'sound-card', 'aria-label': 'Hear this card',
     onClick: ( event) => {
-      if (secondClick(event)) return;
+      if (secondClick(event, shown)) return;
       const at = now();
       view.lock.run(async () => {
         hearing = true;
@@ -718,7 +732,8 @@ async function listenPair(view, kind, a, b, { first, abandon }) {
 }
 
 async function readWord(view, item, word, { copilot, modeled, made, canUndo = false }) {
-  const card = h('div', { class: 'word-card', lang: 'en' }, word);
+  const heart = item.id.startsWith('iw:');
+  const card = h('div', { class: 'word-card', lang: 'en' }, heart ? shownHeart(word) : word);
   view.show(card);
   const model = (item.isNew || item.model) && !modeled.has(item.id) ? [`ws.${word}`, `w.${word}`] : [];
   modeled.add(item.id);
@@ -726,8 +741,8 @@ async function readWord(view, item, word, { copilot, modeled, made, canUndo = fa
   await view.prompt([...spoken, copilot ? 'v.copilot.readto' : null]);
   if (!copilot && spoken.length > 0) await wait(CLIP_GAP_MS);
   const th = item.id.startsWith('n:') && view.ctx.content?.byWord?.get(word)?.segs.some(( [g]) => g === 'th');
-  const segs = view.ctx.content?.byWord?.get(word)?.segs;
-  const parts = Array.isArray(segs) ? splitWord(segs, (w) => view.ctx.content.byWord.has(w)) : null;
+  const record = view.ctx.content?.byWord?.get(word);
+  const parts = !heart && Array.isArray(record?.segs) ? splitWord(record.segs, (w) => (view.ctx.content.byWord.get(w)?.real ?? view.ctx.content.byWord.has(w)), record) : null;
   const firstHelp = parts ? async () => {
     card.replaceChildren(h('span', { class: 'syl' }, parts[0]), h('span', { class: 'syl' }, parts[1]));
     card.classList.add('split');
@@ -759,7 +774,7 @@ function playCard(view, item, options) {
   if (item.id.startsWith('g:') && item.mode === 'hear') return hearCard(view, item.id.slice(2), options);
   const pair = PAIR_ID.exec(item.id);
   if (pair && item.mode === 'listen') return listenPair(view, pair[1], pair[2], pair[3], options);
-  if ((item.id.startsWith('w:') || item.id.startsWith('n:')) && item.mode === 'read') return readWord(view, item, item.id.slice(2), options);
+  if (/^(w|n|iw):/.test(item.id) && item.mode === 'read') return readWord(view, item, item.id.slice(item.id.indexOf(':') + 1), options);
   const line = item.id.startsWith('s:') && item.mode === 'read' ? options.lines.get(item.id.slice(2)) : undefined;
   if (line) return readLine(view, line.id, line.text, options);
   const scene = item.id.startsWith('q:') && item.mode === 'pick' ? options.scenes.get(item.id.slice(2)) : undefined;
@@ -769,7 +784,7 @@ function playCard(view, item, options) {
 }
 
 function easyCard(ctx, used) {
-  const mastered = ctx.profile.deck.filter(( c) => c.status === 'mastered');
+  const mastered = ctx.profile.deck.filter(( c) => c.status === 'mastered' && graphemeLesson(c.g) <= ctx.settings.taughtUpTo);
   const fresh = mastered.filter(( c) => !used.has(`g:${c.g}`));
   const card = ctx.rng.pick(fresh.length > 0 ? fresh : mastered);
   return card ? { id: `g:${card.g}`, mode: 'hear', isNew: false, isReview: false } : null;

@@ -1,8 +1,12 @@
+import { morphParts } from './affixes.js';
 import { phonemeCodes, soundKind } from './phonemes.js';
 
 
 const ENDINGS = new Set(['es', 'ed', 'ing']);
 const LONG = new Set(['A', 'E', 'I', 'O', 'U', 'oo']);
+const SHORT = new Set(['a', 'e', 'i', 'o', 'u', 'uu']);
+const ONSETS = new Set(['b l', 'b r', 'k l', 'k r', 'd r', 'f l', 'f r', 'g l', 'g r', 'p l', 'p r', 's k', 's l', 's m',
+  's n', 's p', 's t', 's w', 't r', 't w', 'k w', 'th r', 'sh r', 's p l', 's p r', 's t r', 's k r', 's k w']);
 
 const isVowel = (seg) => seg !== undefined && soundKind(seg[1]) === 'vowel';
 
@@ -37,22 +41,35 @@ export function syllableTypes(segs) {
 
 export const syllableCount = (segs) => vowelBoxes(segs).length;
 
-export function syllableSplit(segs, isWord = () => false) {
+export function syllableSplit(segs, isWord = () => false, { morph, base } = {}) {
   const vowels = vowelBoxes(segs);
   if (vowels.length !== 2) return null;
   const [a, b] = vowels;
-  if (b === segs.length - 1 && ENDINGS.has(String(segs[b][0]).toLowerCase())) return b;
-  if (b === segs.length - 1 && String(segs[b][0]).toLowerCase() === 'le' && b - 1 > a) return b - 1;
-  const between = b - a - 1;
-  if (between === 0) return b;
-  if (between === 1) return phonemeCodes(segs[a][1]).some(c => LONG.has(c)) || isDoubled(segs[a + 1]) ? a + 1 : b;
+  const suffix = ( at) => (base?.rule === 'double' && at - 1 > a && isDoubled(segs[at - 1]) ? at - 1 : at);
+  if (b === segs.length - 1 && ENDINGS.has(String(segs[b][0]).toLowerCase())) return suffix(b);
+  for (const { affix, from, to } of morphParts(segs, morph)?.affixes ?? []) {
+    const at = affix.kind === 'prefix' ? to : suffix(from);
+    if (a < at && at <= b) return at;
+  }
+  if (b === segs.length - 1 && String(segs[b][0]).toLowerCase() === 'le' && b - 1 > a) return segs[b - 1][0].toLowerCase() === 'ck' ? b : b - 1;
+  if (b === a + 1) return b;
   const spell = (from, to) => segs.slice(from, to).map(([g]) => g).join('').toLowerCase();
-  for (let at = a + 2; at < b; at++) if (isWord(spell(0, at)) && isWord(spell(at, segs.length))) return at;
-  return b - 1;
+  for (let at = a + 1; at < b; at++) if (isWord(spell(0, at)) && isWord(spell(at, segs.length))) return at;
+  if (b === a + 2 && isDoubled(segs[a + 1])) return a + 1;
+  let at = b;
+  while (at - 1 > a && canStart(segs.slice(at - 1, b))) at--;
+  const short = phonemeCodes(segs[a][1]).every(c => SHORT.has(c) || soundKind(c) === 'consonant');
+  return short && at === a + 1 ? a + 2 : at;
 }
 
-export function splitWord(segs, isWord) {
-  const at = syllableSplit(segs, isWord);
+const canStart = (boxes) => {
+  if (boxes.some((seg) => isSilentE(seg) || /^(ck|ng|x|tch|dge)$/i.test(seg[0]))) return false;
+  const codes = boxes.flatMap(([, p]) => phonemeCodes(p));
+  return codes.length <= 1 || ONSETS.has(codes.join(' '));
+};
+
+export function splitWord(segs, isWord, shape) {
+  const at = syllableSplit(segs, isWord, shape);
   if (at === null) return null;
   const spell = ( part) => part.map(([g]) => g).join('');
   const [first, second] = [spell(segs.slice(0, at)), spell(segs.slice(at))];

@@ -187,7 +187,9 @@ async function calmChoice(view, ctx) {
 }
 
 export function mount(el, ctx, params = {}) {
-  const played = params.kind === 'cuddle' ? runCuddle(el, ctx) : runBreak(el, ctx, { style: params.style ?? nextBreak(ctx) });
+  const dressUp = params.dressup === '1';
+  const played = params.kind === 'cuddle' ? runCuddle(el, ctx, { dressUp })
+    : runBreak(el, ctx, { style: params.style ?? nextBreak(ctx), dressUp });
   played.then(() => (el.isConnected ? ctx.router.go('hub') : undefined))
     .catch((err) => console.error('The break preview stopped', err));
   return () => {};

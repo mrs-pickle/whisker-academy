@@ -14,13 +14,23 @@ const HELVETICA_BOLD = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 5
   556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500,
   389, 280, 389, 584];
 const HIGH = new Map([[0x85, [1000, 1000]], [0x91, [222, 278]], [0x92, [222, 278]], [0x93, [333, 500]], [0x94, [333, 500]],
-  [0x95, [350, 350]], [0x96, [556, 556]], [0x97, [1000, 1000]], [0xa0, [278, 278]], [0xb7, [278, 278]], [0xd7, [584, 584]]]);
+  [0x81, [278, 278]], [0x95, [350, 350]], [0x96, [556, 556]], [0x97, [1000, 1000]], [0xa0, [278, 278]], [0xb7, [278, 278]], [0xd7, [584, 584]]]);
 
 const WIN_EXTRA = new Map(Object.entries({ '€': 0x80, '‚': 0x82, 'ƒ': 0x83, '„': 0x84, '…': 0x85, '†': 0x86, '‡': 0x87, 'ˆ': 0x88, '‰': 0x89,
   'Š': 0x8a, '‹': 0x8b, 'Œ': 0x8c, 'Ž': 0x8e, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97, '˜': 0x98,
   '™': 0x99, 'š': 0x9a, '›': 0x9b, 'œ': 0x9c, 'ž': 0x9e, 'Ÿ': 0x9f }));
 const STAND_IN = new Map(Object.entries({ '→': '->', '←': '<-', '≥': '>=', '≤': '<=', '−': '-', '‑': '-', '‐': '-', ' ': ' ',
-  ' ': ' ', ' ': ' ', ' ': ' ', ' ': ' ', '​': '', '️': '', '✓': 'v', '↶': '', '⌫': '' }));
+  ' ': ' ', ' ': ' ', ' ': ' ', ' ': ' ', '​': '', '️': '', '✓': 'v', '↶': '', '⌫': '', 'ŋ': 'ng' }));
+
+const DOTLESS_I = 0x81;
+const MARKS = new Map( ([['\u0304', 'long'], ['\u0306', 'short']]));
+
+function marked(ch) {
+  const [base, accent, more] = ch.normalize('NFD');
+  const mark = MARKS.get( (accent));
+  if (!mark || more !== undefined || !/^[A-Za-z]$/.test(base)) return null;
+  return { code: base === 'i' ? DOTLESS_I : base.charCodeAt(0), mark, tall: base < 'a' };
+}
 
 export function winAnsi(text) {
   const out = [];
@@ -31,7 +41,7 @@ export function winAnsi(text) {
     if (code === 9 || code === 10 || code === 13) out.push(32);
     else if (code >= 32 && code <= 126) out.push(code);
     else if (code >= 0xa0 && code <= 0xff) out.push(code);
-    else out.push(WIN_EXTRA.get(ch) ?? 63);
+    else out.push(WIN_EXTRA.get(ch) ?? marked(ch)?.code ?? 63);
   }
   return out;
 }
@@ -112,6 +122,19 @@ export function createPdf({ title = '', created = 0, producer = 'Whisker Academy
     },
     text(x, y, text, { size = 10, bold = false, gray = 0 } = {}) {
       page().push(`BT /${bold ? 'F2' : 'F1'} ${num(size)} Tf ${num(gray)} g ${num(x)} ${num(flip(y))} Td ${literal(text)} Tj ET`);
+      let before = '';
+      for (const ch of String(text).normalize('NFC')) {
+        const m = marked(ch);
+        if (m) {
+          const mid = x + textWidth(before, bold, size) + (codeWidth(m.code, bold) * size) / 2000;
+          const base = flip(y) + size * (m.tall ? 0.8 : 0.62);
+          const half = size * (m.mark === 'long' ? 0.17 : 0.15);
+          const pen = `${num(size * (bold ? 0.09 : 0.065))} w ${num(gray)} G`;
+          if (m.mark === 'long') page().push(`${pen} ${num(mid - half)} ${num(base + size * 0.03)} m ${num(mid + half)} ${num(base + size * 0.03)} l S`);
+          else page().push(`${pen} ${num(mid - half)} ${num(base + size * 0.11)} m ${num(mid - half * 0.7)} ${num(base - size * 0.03)} ${num(mid + half * 0.7)} ${num(base - size * 0.03)} ${num(mid + half)} ${num(base + size * 0.11)} c S`);
+        }
+        before += ch;
+      }
     },
     line(x1, y1, x2, y2, { width = 0.5, gray = 0 } = {}) {
       page().push(`${num(width)} w ${num(gray)} G ${num(x1)} ${num(flip(y1))} m ${num(x2)} ${num(flip(y2))} l S`);
@@ -138,10 +161,11 @@ export function createPdf({ title = '', created = 0, producer = 'Whisker Academy
       const firstPage = 6;
       const kids = pages.map((_, i) => `${firstPage + i * 2} 0 R`).join(' ');
       const imageObj = ( n) => firstPage + pages.length * 2 + n;
+      const encoding = `<< /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [${DOTLESS_I} /dotlessi] >>`;
       objects.push('<< /Type /Catalog /Pages 2 0 R >>');
       objects.push(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
-      objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-      objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+      objects.push(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding ${encoding} >>`);
+      objects.push(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding ${encoding} >>`);
       objects.push(`<< /Title ${literal(title)} /Producer ${literal(producer)} /CreationDate (${pdfDate(created)}) >>`);
       for (const [i, commands] of pages.entries()) {
         const stream = commands.join('\n');

@@ -26,16 +26,16 @@
   border: 0;
   border-radius: 50%;
   background: none;
+  transform-origin: 50% 100%;
+  animation: kitten-idle 3.2s ease-in-out infinite;
 }
 .activity-kitten img {
   display: block;
   width: 210px;
   height: 210px;
-  transform-origin: 50% 100%;
-  animation: kitten-idle 3.2s ease-in-out infinite;
 }
-.activity-kitten:active img { transform: scale(0.96); }
-.activity[data-choosing] .activity-kitten img,
+.activity-kitten:active { transform: scale(0.96); }
+.activity[data-choosing] .activity-kitten,
 .activity[data-choosing] .sound-card.checked { animation-play-state: paused; }
 @keyframes kitten-idle {
   0%, 100% { transform: translateY(0) scale(1, 1); }
@@ -207,6 +207,7 @@
 }
 .activity-spell .sound-boxes { --box: 130px; }
 .activity-spell .sound-boxes.many { --box: 104px; }
+.activity-spell .sound-boxes.most { --box: 72px; }
 .spell-top {
   display: flex;
   align-items: center;
@@ -224,6 +225,7 @@
   min-height: 180px;
 }
 .spell-board .take-back { position: absolute; left: calc(100% + 28px); top: calc(50% - 64px); }
+.spell-board:has(> .sound-boxes.many) { margin-right: 156px; }
 .spell-tray {
   display: flex;
   flex-wrap: wrap;
@@ -362,6 +364,7 @@
   gap: 22px 16px;
   max-width: 800px;
 }
+.spell-tray .tile::after, .chain-tray .tile::after { inset: -10px -8px; }
 
 .activity .protege-bubble {
   position: absolute;
@@ -374,6 +377,7 @@
 .charm-word.veiled { visibility: hidden; }
 .charm-board .sound-boxes { --box: 130px; }
 .charm-board .sound-boxes.many { --box: 104px; }
+.charm-board .sound-boxes.most { --box: 72px; }
 .charm-board .sound-box { position: relative; transition: transform 0.15s; }
 .charm-board .sound-box.heart { box-shadow: 0 0 0 6px #fbd3e2, 0 0 24px 8px #f4a6c4; }
 .charm-board .sound-box.heart.glow { animation: box-glow 1.2s ease-in-out infinite alternate; }
@@ -389,6 +393,8 @@
 .charm-board .sound-box.lit { transform: scale(1.07); box-shadow: 0 0 0 8px var(--glow), 0 0 30px 12px var(--gold); }
 .charm-pronoun .charm-board .sound-box-label,
 .charm-pronoun .spell-tray .tile[data-label="i"] .tile-label { text-transform: uppercase; }
+.charm-capital .charm-board .sound-box:first-child .sound-box-label { display: inline-block; }
+.charm-capital .charm-board .sound-box:first-child .sound-box-label::first-letter { text-transform: uppercase; }
 
 .charm-bracelet {
   position: absolute;
@@ -690,14 +696,14 @@
 .pencil-dot.live { opacity: 1; box-shadow: 0 0 0 8px var(--glow); z-index: 1; }
 .pencil-dot.choice { width: 72px; height: 72px; background: var(--gold); }
 .pencil-dictate { display: flex; align-items: center; gap: 40px; }
-.pencil-writing .activity-work { top: 92px; height: 300px; justify-content: flex-start; }
-.pencil-writing .pencil-board { height: 290px; width: calc(290px * var(--w) / var(--h)); }
+.pencil-writing .activity-work { top: 102px; height: 290px; justify-content: flex-start; }
+.pencil-writing .pencil-board { height: 280px; width: calc(280px * var(--w) / var(--h)); }
 .pencil-banner .copilot-choice.yes { flex: 1.7; }
 .pencil-pad {
   position: relative;
   flex: none;
-  height: 272px;
-  width: calc(272px * var(--w) / var(--h));
+  height: 262px;
+  width: calc(262px * var(--w) / var(--h));
   max-width: 1000px;
   border-radius: 18px;
   background: #fffdf8;
@@ -782,9 +788,9 @@
 .write-it-flip { animation: write-it-flip 450ms ease-out; }
 @keyframes write-it-flip { from { transform: rotateY(90deg); } to { transform: rotateY(0); } }
 
-.calm-choices { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); display: flex; gap: 22px; z-index: 5; }
+.calm-choices { position: absolute; left: 404px; right: 170px; bottom: 36px; display: flex; justify-content: center; gap: 22px; z-index: 5; }
 .calm-choice {
-  min-width: 250px; padding: 18px 22px; border: 4px solid var(--line); border-radius: 24px;
+  flex: 1 1 0; min-width: 0; padding: 18px 16px; border: 4px solid var(--line); border-radius: 24px;
   background: var(--tile-face); font-family: var(--font); font-size: 30px; color: var(--ink);
   box-shadow: 0 6px 0 var(--shadow); cursor: pointer;
 }

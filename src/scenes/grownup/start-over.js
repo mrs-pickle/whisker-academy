@@ -3,13 +3,21 @@ import { createArrivalGuard, createLock } from '../../core/lock.js';
 import { childWords } from '../../ui/child-words.js';
 import { startOver } from '../../profile/start-over.js';
 import { askGrownUp } from './gate.js';
+import { deviceWords } from '../../core/wording.js';
+import { FLAVOUR } from '../../core/flavour.js';
 
 export const START_OVER_WARNING = "This erases your child's Entrance Quest, every word's practice history, the place in the story, the dress-up gifts and crayons, the tricks and charms, and the coloring pages earned. It cannot be undone.";
-export const START_OVER_KEEPS = "These stay: your child's and the kitten's names, the PIN and the other settings, your voice recordings, the sound cards, the coloring pages you added (earned again in play), the instant words you added and the words marked Known. The grown-up tips show again, once each.";
+export function startOverKeeps(flavour = FLAVOUR) {
+  const recordings = flavour === 'app' ? '' : ' your voice recordings,';
+  return `These stay: your child's and the kitten's names, the PIN and the other settings,${recordings} the sound cards, the coloring pages you added (earned again in play), the instant words you added and the words marked Known. The grown-up tips show again, once each.`;
+}
+export const START_OVER_KEEPS = startOverKeeps();
 export const STARTED_OVER = "Your child's progress is erased. The next adventure is the Entrance Quest.";
 
 export function startOverSection(ctx) {
   const cw = childWords(ctx, { always: true });
+  const flavour = ctx.flavour ?? FLAVOUR;
+  const dx = deviceWords(flavour);
   const lock = createLock();
   let arrival = createArrivalGuard();
   const message = h('p', { class: 'gu-message', role: 'status', 'aria-live': 'polite' });
@@ -31,16 +39,16 @@ export function startOverSection(ctx) {
       message.textContent = (await startOver(ctx)) ? cw(STARTED_OVER) : 'Another window of the game is playing, so nothing was erased.';
     } catch (err) {
       console.error('The progress could not be erased', err);
-      message.textContent = "Erasing didn't work in this browser window, so nothing was erased.";
+      message.textContent = dx("Erasing didn't work in this browser window, so nothing was erased.");
     }
     message.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   });
 
   const start = h('button', { type: 'button', class: 'gu-button', onClick: () => showWarning(true) }, 'Start over…');
-  const keep = h('button', { type: 'button', class: 'gu-button', onClick: () => showWarning(false) }, cw("Keep your child's progress"));
+  const keep = h('button', { type: 'button', class: 'gu-button', 'data-back': 'close', onClick: () => showWarning(false) }, cw("Keep your child's progress"));
   const warning = h('div', { class: 'gu-confirm gu-start-over', hidden: true },
     h('p', {}, h('strong', {}, cw(START_OVER_WARNING))),
-    h('p', {}, cw(START_OVER_KEEPS)),
+    h('p', {}, cw(startOverKeeps(flavour))),
     h('div', { class: 'gu-row' },
       h('button', { type: 'button', class: 'gu-button', onClick: () => {
         lock.run(() => ctx.router.go('grownup/backup', { unlocked: true })).catch((err) => console.error('The Backup & restore screen could not open', err));

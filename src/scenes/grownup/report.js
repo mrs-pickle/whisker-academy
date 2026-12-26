@@ -1,12 +1,13 @@
 import { pdfBase64 } from '../../core/pdf.js';
 import { isNative } from '../../core/platform.js';
+import { appIo, saveText } from '../../core/file-out.js';
 import { h } from '../../core/dom.js';
 import { FLAVOUR } from '../../core/flavour.js';
 import { createLock } from '../../core/lock.js';
 import { heroOf } from '../../profile/hero.js';
 import { childWords, studentText } from '../../ui/child-words.js';
 import { pdfCanShowName, reportPdf, reportPdfName } from '../../engine/report-pdf.js';
-import { esc, printHtml } from '../../ui/print-pages.js';
+import { canPrint, esc, printHtml } from '../../ui/print-pages.js';
 import { firstName, KEEP_TOGETHER_ROWS, printReport, reportCsv, reportDates, reportSections, summaryText, tutorReport } from '../../engine/tutor-report.js';
 import { closeAdultGate, usesSumGate } from '../../ui/adult-gate.js';
 import { plainLessonName } from '../../curriculum/lessons.js';
@@ -18,6 +19,8 @@ import { coloringCard } from './pages.js';
 import { passLabel } from './passes.js';
 import { answersInto } from './quest-results.js';
 import { answerSets } from './skills.js';
+import { deviceWords } from '../../core/wording.js';
+const DX = deviceWords();
 
 
 export const REPORT_TITLE = 'Reading practice report';
@@ -116,9 +119,9 @@ export function reportDocument(report, meta = {}) {
 
 
 export async function savePdf(ctx, el, urls, name, bytes) {
-  const io = ctx?.nativeIo;
-  if (typeof io?.shareFile === 'function' || isNative()) {
+  if (typeof ctx?.nativeIo?.shareFile === 'function' || isNative()) {
     try {
+      const io = await appIo(ctx);
       if (typeof io?.shareFile !== 'function') throw new Error('no way to share a file here');
       return await io.shareFile(name, pdfBase64(bytes), 'application/pdf');
     } catch (err) {
@@ -133,6 +136,14 @@ export async function savePdf(ctx, el, urls, name, bytes) {
   link.click();
   link.remove();
   return 'saved';
+}
+
+export function csvMessage(how, name) {
+  if (how === 'saved') return `CSV file made: ${name}. Your browser puts it in your Downloads.`;
+  if (how === 'shared') return `The CSV file (${name}) went to the place you picked.`;
+  if (how === 'cancelled') return 'Nothing was shared.';
+  if (how === 'unshared') return "The CSV file couldn't be shared here. Try again.";
+  return '';
 }
 
 const LEVEL_WORDS = Object.freeze({ 1: 'first', 2: 'second', 3: 'third', 4: 'top' });
@@ -167,6 +178,11 @@ export function letterPreviewLines(ctx, lines) {
 }
 
 const allZero = (row) => row.length > 1 && row.slice(1).every((c) => /^0\/\d+$/.test(String(c)));
+
+export function previewRows(table, app) {
+  const kept = table.rows.filter((row) => !allZero(row));
+  return app && kept.length === 0 && table.rows.length > 0 ? null : kept;
+}
 
 export function answersSection(ctx, params, cw) {
   const sets = answerSets(ctx.profile);
@@ -242,7 +258,7 @@ export function mount(el, ctx, params = {}) {
       if (!(await printHtml(reportDocument(report, typedName() ? { name: typedName() } : {}), { doc: el.ownerDocument }))) message.textContent = "The print window didn't open. Try again.";
     } catch (err) {
       console.error('The tutor report could not be printed', err);
-      message.textContent = "The report couldn't be printed in this browser window.";
+      message.textContent = DX("The report couldn't be printed in this browser window.");
     }
   });
   const app = (ctx.flavour ?? FLAVOUR) === 'app';
@@ -267,16 +283,12 @@ export function mount(el, ctx, params = {}) {
       message.textContent += " The PDF's letters can't show that name, so its Name line is left blank to write in.";
     }
   });
-  const csv = () => {
+  const csv = () => lock.run(async () => {
+    message.textContent = '';
     const name = reportFileName(ctx.day);
-    const url = URL.createObjectURL(new Blob([reportCsv(report, { name: nameInput.value })], { type: 'text/csv' }));
-    urls.push(url);
-    const link = h('a', { href: url, download: name, hidden: true });
-    el.append(link);
-    link.click();
-    link.remove();
-    message.textContent = `CSV file made: ${name}. Your browser puts it in your Downloads.`;
-  };
+    message.textContent = csvMessage(await saveText(name, reportCsv(report, { name: nameInput.value }), 'text/csv', { el, urls, ctx }), name);
+  });
+  const printing = canPrint({ flavour: ctx.flavour ?? FLAVOUR });
   const canShare = typeof nav?.share === 'function';
   const shareButton = h('button', { type: 'button', class: 'gu-button gu-share-summary', onClick: () => {
     (canShare && shareWorks ? share() : copy()).then((copied) => { if (copied) shareButton.textContent = 'Copied'; }).catch((err) => console.error(err));
@@ -286,7 +298,7 @@ export function mount(el, ctx, params = {}) {
   const pages = coloringCard(ctx);
   const answers = answersSection(ctx, params, cw);
   const card = (id, title, ...children) => h('section', { class: 'gu-card-section', 'data-report': id }, h('h2', { class: 'gu-subtitle' }, title), ...children);
-  body.append(
+  body.append(...[
     card('tutor', 'Tutor report',
       h('div', { class: 'gu-field' },
         h('label', { class: 'gu-label', for: 'gu-report-name' }, 'First name on the report (optional)'),
@@ -294,8 +306,8 @@ export function mount(el, ctx, params = {}) {
         h('p', { class: 'gu-hint' }, 'Not saved anywhere.')),
       h('div', { class: 'gu-row gu-wrap' },
         h('button', { type: 'button', class: 'gu-button gu-primary gu-report-pdf', onClick: () => { makePdf().catch((err) => console.error(err)); } }, app ? 'Share the report (PDF)' : 'Save the report (PDF)'),
-        h('button', { type: 'button', class: 'gu-link gu-report-print', onClick: () => { print().catch((err) => console.error(err)); } }, 'Print'),
-        h('button', { type: 'button', class: 'gu-link gu-report-csv', onClick: csv }, 'Spreadsheet (CSV)')),
+        printing ? h('button', { type: 'button', class: 'gu-link gu-report-print', onClick: () => { print().catch((err) => console.error(err)); } }, 'Print') : null,
+        h('button', { type: 'button', class: 'gu-link gu-report-csv', onClick: () => { csv().catch((err) => console.error('The CSV could not be made', err)); } }, 'Spreadsheet (CSV)')),
       message,
       h('details', { class: 'gu-fold', 'data-report': 'preview' },
         h('summary', {}, 'Preview the report'),
@@ -304,7 +316,9 @@ export function mount(el, ctx, params = {}) {
           h('h3', { class: 'gu-subtitle' }, onScreen(s.title)),
           s.table ? h('table', { class: 'gu-table' },
             h('thead', {}, h('tr', {}, s.table.head.map((c) => h('th', {}, onScreen(c))))),
-            h('tbody', {}, s.table.rows.filter((row) => !allZero(row)).map((row) => h('tr', {}, row.map((c, i) => (i === 0 ? h('th', {}, onScreen(c)) : h('td', {}, onScreen(c)))))))) : null,
+            h('tbody', {}, (previewRows(s.table, app) ?? [null]).map((row) => (row === null
+              ? h('tr', { class: 'gu-table-empty' }, h('td', { colspan: String(s.table.head.length) }, 'None yet.'))
+              : h('tr', {}, row.map((c, i) => (i === 0 ? h('th', {}, onScreen(c)) : h('td', {}, onScreen(c))))))))) : null,
           (s.title === 'Letter writing' ? letterPreviewLines(ctx, s.lines ?? []) : s.lines ?? []).map((line) => h('p', {}, onScreen(line)))))),
       answers),
     card('summary', 'Quick note for the tutor',
@@ -312,9 +326,9 @@ export function mount(el, ctx, params = {}) {
       h('div', { class: 'gu-row gu-wrap' }, shareButton),
       noteMessage),
     card('pages', 'Coloring pages', pages.node),
-    card('letters', 'Letters practice sheet',
+    printing ? card('letters', 'Letters practice sheet',
       h('p', { class: 'gu-help' }, cw('A sheet of the letters your child is practicing this week, to write on paper.')),
-      letterSheetButton(ctx)));
+      letterSheetButton(ctx)) : null].filter((node) => node !== null));
   if (params.open === 'answers') answers.scrollIntoView?.({ block: 'start' });
   return () => { pages.cleanup(); for (const url of urls) URL.revokeObjectURL(url); closeAdultGate(); };
 }

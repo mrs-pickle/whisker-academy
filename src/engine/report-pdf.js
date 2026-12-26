@@ -1,4 +1,5 @@
 import { bytesFromBase64, createPdf, fitsWinAnsi, PAGE_HEIGHT, PAGE_WIDTH, textWidth, wrapText } from '../core/pdf.js';
+import { BRAND } from '../core/brand.js';
 import { REPORT_LOGO } from './report-logo.js';
 import { firstName } from './tutor-report.js';
 import { PDF_TITLE, pdfModel } from './tutor-report.js';
@@ -14,8 +15,8 @@ const NOTE = 7.5;
 const lead = ( size) => size * 1.28;
 const LABEL_WIDTH = 140;
 
-export const GAME_NAME = "Meadowlark's World: Whisker Academy";
-export const GAME_WEBSITE = 'meadowlarksworld.com';
+export const GAME_NAME = BRAND.title;
+export const GAME_WEBSITE = BRAND.website ?? null;
 const LOGO = 43;
 let logoImage = (null);
 const logo = () => (logoImage ??= { width: REPORT_LOGO.width, height: REPORT_LOGO.height, data: bytesFromBase64(REPORT_LOGO.base64) });
@@ -110,8 +111,8 @@ export function layoutPdf(model, { created = 0 } = {}) {
   pdf.addPage();
   const headTop = TOP - 22;
   pdf.image(LEFT, headTop, LOGO, LOGO, logo());
-  text(LEFT + LOGO + 10, headTop + 19, GAME_NAME, { size: 13, bold: true });
-  text(LEFT + LOGO + 10, headTop + 33, GAME_WEBSITE, { size: BODY, gray: 0.3 });
+  text(LEFT + LOGO + 10, headTop + (GAME_WEBSITE ? 19 : 26), GAME_NAME, { size: 13, bold: true });
+  if (GAME_WEBSITE) text(LEFT + LOGO + 10, headTop + 33, GAME_WEBSITE, { size: BODY, gray: 0.3 });
   pdf.line(LEFT, headTop + LOGO + 7, LEFT + WIDTH, headTop + LOGO + 7, { width: 0.5, gray: 0.6 });
   let y = headTop + LOGO + 16;
   text(LEFT, y + 17, model.title, { size: 17, bold: true });
@@ -130,7 +131,7 @@ export function layoutPdf(model, { created = 0 } = {}) {
 
   const newPage = () => {
     pdf.addPage();
-    text(LEFT, TOP - 14, `${GAME_NAME} · ${GAME_WEBSITE}`, { size: NOTE, gray: 0.35 });
+    text(LEFT, TOP - 14, GAME_WEBSITE ? `${GAME_NAME} · ${GAME_WEBSITE}` : GAME_NAME, { size: NOTE, gray: 0.35 });
     const cont = `${model.title} (continued)`;
     text(LEFT + WIDTH - textWidth(cont, false, NOTE), TOP - 14, cont, { size: NOTE, gray: 0.35 });
     y = TOP;

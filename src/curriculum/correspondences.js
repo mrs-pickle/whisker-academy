@@ -203,6 +203,12 @@ export function correspondencesOf(g, p) {
   return (BY_GRAPHEME.get(String(g).toLowerCase()) ?? []).filter(c => c.p === codes);
 }
 
+export function graphemeLesson(g) {
+  const entries = BY_GRAPHEME.get(String(g).toLowerCase()) ?? [];
+  const plain = entries.filter(c => c.before === undefined && c.after === undefined);
+  return entries.length === 0 ? 0 : Math.min(...(plain.length > 0 ? plain : entries).map(c => c.lesson));
+}
+
 export function findCorrespondence(g, p, nextG, prevG) {
   const prev = prevG === undefined ? undefined : String(prevG).toLowerCase();
   const same = correspondencesOf(g, p).filter(c => c.after === undefined || c.after === prev);

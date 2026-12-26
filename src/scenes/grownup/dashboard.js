@@ -122,7 +122,7 @@ export function mount(el, ctx, params = {}) {
     ? h('section', { class: 'gu-card-section gu-today-lesson gu-today-pending', 'data-today': 'lesson' },
       h('p', { class: 'gu-today-big' }, cw("Your child's lesson isn't set yet.")),
       h('div', { class: 'gu-row gu-wrap' },
-        h('button', { type: 'button', class: 'gu-button gu-primary gu-take-assessment', onClick: () => go('assessment') }, 'Do the Assessment'),
+        h('button', { type: 'button', class: 'gu-button gu-primary gu-take-assessment', onClick: () => go('assessment', { unlocked: true }) }, 'Do the Assessment'),
         h('button', { type: 'button', class: 'gu-link gu-choose-lesson', onClick: () => go('grownup/level', { unlocked: true }) }, 'Choose a lesson')))
     : h('section', { class: 'gu-card-section gu-today-lesson', 'data-today': 'lesson' },
       h('p', { class: 'gu-today-big' }, `Lesson ${s.lesson} of ${s.of}`),

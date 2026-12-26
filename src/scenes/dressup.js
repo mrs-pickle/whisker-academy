@@ -1,6 +1,7 @@
 import { h } from '../core/dom.js';
 import { createLock } from '../core/lock.js';
 import { artUrl, bigButton, layeredArt } from '../ui/components.js';
+import { backMark } from '../ui/back.js';
 import { HEROES, heroLine, heroOf, heroWords, withHero } from '../profile/hero.js';
 import { owns } from '../profile/profile.js';
 import { castArt, LOOK_OPTIONS, outfitArt } from '../ui/story-stage.js';
@@ -148,7 +149,7 @@ export function mount(el, ctx, params = {}) {
     kitten,
     h('div', { class: 'dressup-panel dressup-panel-kitten', role: 'group', 'aria-label': 'Kitten things' },
       group(choices.kittenFur, 'furs'), group(choices.kittenAcc, 'accessories')),
-    h('div', { class: 'dressup-leave' }, bigButton({ label: 'Back', icon: 'ui/door-button', onClick: leave }))));
+    h('div', { class: 'dressup-leave' }, backMark(bigButton({ label: 'Back', icon: 'ui/door-button', onClick: leave }), 'leave'))));
   draw();
 
   const intro = [`v.${DRESSUP_LINES.start}`, `v.${DRESSUP_LINES.kitten}`];
